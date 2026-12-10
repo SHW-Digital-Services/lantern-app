@@ -19,9 +19,9 @@ export default function HomePage() {
 
       <section className="landing-hero">
         <div className="hero-copy">
-          <p className="eyebrow"><span /> A little closer to home</p>
+          <p className="eyebrow"><span /> LGBTQ+ community, close to home</p>
           <h1>Good things<br />happen <em>together.</em></h1>
-          <p className="hero-intro">New city, new chapter, or just fancy getting out? Find your people through small plans and welcoming places near you.</p>
+          <p className="hero-intro">New city, new chapter, or just fancy getting out? Lantern helps LGBTQ+ people find their people through small plans and welcoming local spaces.</p>
           <div className="hero-actions">
             <Link href="/community" className="button-primary">Find your people <ArrowRight size={17} /></Link>
             <a href="#how-it-works" className="text-link">Get to know Lantern <ArrowDown size={15} /></a>
@@ -53,7 +53,7 @@ export default function HomePage() {
       </section>
 
       <section id="how-it-works" className="how-section">
-        <div className="section-heading"><p className="eyebrow">A softer start</p><h2>Make a little room<br />for <em>good company.</em></h2><p>Lantern turns the big, awkward question “who do I know here?” into one easy next step.</p></div>
+        <div className="section-heading"><p className="eyebrow">A softer start</p><h2>Make a little room<br />for <em>good company.</em></h2><p>Lantern makes it easier for LGBTQ+ people to find community nearby, one easy next step at a time.</p></div>
         <div className="steps-grid">
           <article className="step-card"><span className="step-number">01</span><span className="step-icon"><Compass /></span><h3>Find your corner</h3><p>Choose your city and see friendly plans happening close by.</p></article>
           <article className="step-card"><span className="step-number">02</span><span className="step-icon"><Users /></span><h3>Start small</h3><p>Join a walk, grab a coffee, or host something that feels like you.</p></article>
@@ -63,7 +63,7 @@ export default function HomePage() {
 
       <section id="our-promise" className="promise-section">
         <div className="promise-art"><div className="promise-halo"><ShieldCheck size={56} strokeWidth={1.2} /></div><span className="promise-star">✳</span><span className="promise-dot" /></div>
-        <div className="promise-copy"><p className="eyebrow">People first, always</p><h2>Belonging should<br />feel <em>like you.</em></h2><p>There’s no right way to show up. Come solo, bring a friend, keep it alcohol-free, or ask for step-free access. Lantern makes the details easier to see, so you can focus on the hello.</p><ul><li><Check size={16} /> Clear plan details before you go</li><li><Check size={16} /> Sober-friendly and accessible options</li><li><Check size={16} /> Small gatherings with room to breathe</li></ul></div>
+        <div className="promise-copy"><p className="eyebrow">A place for LGBTQ+ people</p><h2>Belonging should<br />feel <em>like you.</em></h2><p>However you identify, and wherever you are on your journey, you deserve community at your own pace. Come solo, bring a friend, keep it alcohol-free, or ask for step-free access. Find the details that help you feel comfortable saying hello.</p><ul><li><Check size={16} /> Welcoming plans and local queer community</li><li><Check size={16} /> Sober-friendly and accessible options</li><li><Check size={16} /> Small gatherings with room to be yourself</li></ul></div>
       </section>
 
       <section className="last-call"><div><p className="eyebrow">Your next hello is nearby</p><h2>Let’s make this<br /><em>city feel smaller.</em></h2></div><Link href="/community" className="button-primary">Explore Lantern <ArrowRight size={17} /></Link><Sparkles className="call-sparkle" size={28} /></section>
