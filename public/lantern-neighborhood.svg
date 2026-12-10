@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="440" viewBox="0 0 520 440" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="260" y1="48" x2="260" y2="393" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#E2E9D7"/><stop offset=".62" stop-color="#CAD8BE"/><stop offset="1" stop-color="#AABF9F"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="260" y1="237" x2="260" y2="347" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFF1B7"/><stop offset="1" stop-color="#E6A64C"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="matrix(0 115 -115 0 260 298)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFD778" stop-opacity=".8"/><stop offset="1" stop-color="#FFD778" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="55" y="35" width="410" height="410" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="13"/>
+    </filter>
+  </defs>
+
+  <!-- A quiet glow anchors the illustration in Lantern's sage palette. -->
+  <ellipse cx="260" cy="223" rx="220" ry="201" fill="#E7EAD8"/>
+  <ellipse cx="260" cy="394" rx="166" ry="20" fill="#183A1D" opacity=".11" filter="url(#shadow)"/>
+
+  <!-- Arched window looking out over a welcoming neighborhood at dusk. -->
+  <path d="M50 395V245a210 210 0 0 1 420 0v150H50Z" fill="#F8F3E9"/>
+  <path d="M64 390V246a196 196 0 0 1 392 0v144H64Z" fill="url(#sky)"/>
+  <circle cx="355" cy="177" r="48" fill="#F3C36D" opacity=".88"/>
+  <path d="M64 284c51-38 97-47 145-28 39 15 61 15 103-7 45-24 89-23 144 7v134H64V284Z" fill="#93AA80"/>
+  <path d="M64 318c53-32 100-36 147-12 39 20 74 18 113-9 44-30 86-30 132-1v94H64v-72Z" fill="#748E66"/>
+
+  <!-- Rooftops and lit windows give the view a lived-in, local feel. -->
+  <path d="m79 307 42-39 43 39v83H79v-83Z" fill="#C78162"/>
+  <path d="m70 309 51-49 52 49-7 8-45-42-44 42-7-8Z" fill="#895C4D"/>
+  <path d="M94 332h20v26H94v-26Zm34-2h20v28h-20v-28Z" fill="#F3D38F"/>
+  <path d="m173 292 39-35 40 35v82h-79v-82Z" fill="#D6A078"/>
+  <path d="m165 295 47-44 48 44-7 8-41-38-40 38-7-8Z" fill="#8B5E4B"/>
+  <path d="M187 317h18v25h-18v-25Zm27 0h18v25h-18v-25Z" fill="#F7D997"/>
+  <path d="m300 301 45-42 45 42v83h-90v-83Z" fill="#A97981"/>
+  <path d="m290 303 55-51 55 51-7 8-48-44-48 44-7-8Z" fill="#75544C"/>
+  <path d="M316 325h19v25h-19v-25Zm30 0h20v25h-20v-25Z" fill="#F4D18A"/>
+  <path d="m381 315 34-31 34 31v67h-68v-67Z" fill="#D8B16F"/>
+  <path d="m373 317 42-40 42 40-7 8-35-33-35 33-7-8Z" fill="#80604B"/>
+  <path d="M395 337h16v22h-16v-22Zm22 0h16v22h-16v-22Z" fill="#F8E1A4"/>
+
+  <!-- One rainbow window is a subtle sign of LGBTQ+ welcome. -->
+  <path d="M267 280a26 26 0 0 1 52 0" stroke="#D98770" stroke-width="5" stroke-linecap="round"/>
+  <path d="M274 280a19 19 0 0 1 38 0" stroke="#E6B45F" stroke-width="5" stroke-linecap="round"/>
+  <path d="M281 280a12 12 0 0 1 24 0" stroke="#718E62" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- The lantern rests on the sill and becomes the clear focal point. -->
+  <ellipse cx="260" cy="302" rx="105" ry="105" fill="url(#glow)"/>
+  <path d="M260 216c-16 15-20 26-15 39 4 11 23 13 29 2 6-11-1-25-14-41Z" fill="#FFF2BD"/>
+  <path d="M260 224c-8 10-10 18-7 25 2 5 11 6 14 1 4-7 0-15-7-26Z" fill="#E69A3E"/>
+  <path d="M227 250h66l-9 16h-48l-9-16Z" fill="#526B46"/>
+  <path d="M233 266h54l15 94h-84l15-94Z" fill="#294B2E"/>
+  <path d="M242 276h36l10 70h-56l10-70Z" fill="url(#glass)"/>
+  <path d="M260 291c-10 11-11 18-7 26 3 5 11 5 14 0 4-8 2-15-7-26Z" fill="#FFF5D5"/>
+  <path d="M236 270h48m-50 71h52" stroke="#F2C567" stroke-width="4" stroke-linecap="round"/>
+  <path d="M227 285h-9v48h9m66-48h9v48h-9" stroke="#526B46" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M246 250v-13c0-8 6-14 14-14s14 6 14 14v13" stroke="#526B46" stroke-width="8" stroke-linecap="round"/>
+  <path d="M236 357h48l12 13h-72l12-13Z" fill="#294B2E"/>
+  <path d="M200 385h120" stroke="#8E6E51" stroke-width="12" stroke-linecap="round"/>
+  <path d="M189 395h142" stroke="#B18A63" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- Gentle evening details -->
+  <path d="M137 190h.1m41-49h.1m199 16h.1m-18 51h.1" stroke="#FFF8E8" stroke-width="5" stroke-linecap="round"/>
+  <path d="m137 176 3 8 8 3-8 3-3 8-3-8-8-3 8-3 3-8Zm247 17 2 6 6 2-6 2-2 6-2-6-6-2 6-2 2-6Z" fill="#F8F1DD" opacity=".9"/>
+  <path d="M51 395h418" stroke="#F8F3E9" stroke-width="10" stroke-linecap="round"/>
+</svg>

@@ -3,7 +3,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Lantern — Good things happen together',
-  description: 'Find your people through small plans and welcoming places near you.',
+  description: 'From new places to familiar faces and safe spaces.',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',

@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Lantern — Manchester & Salford',
+    name: 'Lantern — LGBTQ+ Community',
     short_name: 'Lantern',
     description: 'From new places to familiar faces and safe spaces.',
     start_url: '/',

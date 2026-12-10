@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 
 type Tab = 'porch' | 'newcomers' | 'spaces' | 'my-plans';
-type LaunchCityId = 'manchester' | 'london' | 'bristol' | 'southampton' | 'portsmouth';
+type LaunchCityId = 'manchester' | 'london' | 'bristol' | 'southampton' | 'edinburgh' | 'dublin' | 'llangollen';
 
 type LaunchCity = {
   id: LaunchCityId;
@@ -38,7 +38,7 @@ type LaunchCity = {
 const LAUNCH_CITIES: LaunchCity[] = [
   {
     id: 'manchester',
-    name: 'Manchester & Salford',
+    name: 'Manchester',
     lat: 53.4808,
     lng: -2.2426,
     radiusKm: 25,
@@ -73,13 +73,31 @@ const LAUNCH_CITIES: LaunchCity[] = [
     cohortCount: 11,
   },
   {
-    id: 'portsmouth',
-    name: 'Portsmouth',
-    lat: 50.8198,
-    lng: -1.088,
-    radiusKm: 18,
-    neighborhoods: ['Southsea', 'Guildhall Walk', 'Gunwharf Quays', 'Albert Road', 'Old Portsmouth'],
-    cohortCount: 12,
+    id: 'edinburgh',
+    name: 'Edinburgh',
+    lat: 55.9533,
+    lng: -3.1883,
+    radiusKm: 20,
+    neighborhoods: ['Old Town', 'New Town', 'Leith', 'Bruntsfield', 'Stockbridge'],
+    cohortCount: 14,
+  },
+  {
+    id: 'dublin',
+    name: 'Dublin',
+    lat: 53.3498,
+    lng: -6.2603,
+    radiusKm: 20,
+    neighborhoods: ['Smithfield', 'Stoneybatter', 'Portobello', 'Ranelagh', 'Grand Canal Dock'],
+    cohortCount: 20,
+  },
+  {
+    id: 'llangollen',
+    name: 'Llangollen',
+    lat: 52.9706,
+    lng: -3.1716,
+    radiusKm: 12,
+    neighborhoods: ['Town Centre', 'Bridge Street', 'Abbey Road', 'Riverside', 'Llantysilio'],
+    cohortCount: 8,
   },
 ];
 
@@ -384,8 +402,8 @@ export default function LanternApp() {
             </h1>
             <p className="text-xs text-[#183A1D]/75 leading-relaxed">
               {locationStatus === 'denied'
-                ? 'We couldn’t access your device location. Lantern is currently live in 5 UK launch cities—pick your city below or retry location access.'
-                : 'We’re launching hyper-locally to keep meetups safe and active. Right now, Lantern is live in Manchester & Salford, London, Bristol, Southampton, and Portsmouth.'}
+                ? `We couldn’t access your device location. Lantern is currently live in ${LAUNCH_CITIES.length} cities and towns across the UK and Ireland—pick yours below or retry location access.`
+                : `We’re launching hyper-locally to keep meetups active. Right now, Lantern is live in ${LAUNCH_CITIES.map((city) => city.name).join(', ')}.`}
             </p>
           </div>
 

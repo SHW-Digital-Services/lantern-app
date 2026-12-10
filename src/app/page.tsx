@@ -1,7 +1,8 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { ArrowDown, ArrowRight, Check, Compass, Flame, Heart, MapPin, ShieldCheck, Sparkles, Users } from 'lucide-react';
 
-const cities = ['Manchester & Salford', 'London', 'Bristol', 'Southampton', 'Portsmouth'];
+const cities = ['Manchester', 'London', 'Bristol', 'Southampton', 'Edinburgh', 'Dublin', 'Llangollen'];
 
 export default function HomePage() {
   return (
@@ -26,24 +27,12 @@ export default function HomePage() {
             <Link href="/community" className="button-primary">Find your people <ArrowRight size={17} /></Link>
             <a href="#how-it-works" className="text-link">Get to know Lantern <ArrowDown size={15} /></a>
           </div>
-          <div className="hero-proof"><div className="avatar-stack"><i>J</i><i>M</i><i>A</i><i>+</i></div><span>A kinder way to meet, one plan at a time.</span></div>
+          <div className="hero-proof"><div className="avatar-stack"><i>J</i><i>M</i><i>A</i><i>+</i></div><span>From new places to familiar faces and safe spaces.</span></div>
         </div>
-        <div className="hero-art" aria-label="Illustration of a friendly neighborhood gathering">
-          <div className="sun-disc" />
+        <div className="hero-art" aria-label="Lantern watching over a welcoming neighborhood at dusk">
+          <Image src="/lantern-neighborhood.svg" alt="A glowing lantern on a windowsill overlooking a welcoming neighborhood at dusk" width={520} height={440} className="hero-illustration" priority />
           <div className="art-note note-top"><Sparkles size={15} /> Low pressure, always</div>
-          <div className="art-scene">
-            <div className="scene-window"><span /><span /><span /><span /></div>
-            <div className="scene-shelf" />
-            <div className="plant plant-one"><b /><i /><i /><i /></div>
-            <div className="plant plant-two"><b /><i /><i /></div>
-            <div className="table"><span className="mug">☕</span><span className="book">✦</span></div>
-            <div className="person person-one"><i /><b /><span /></div>
-            <div className="person person-two"><i /><b /><span /></div>
-            <div className="person person-three"><i /><b /><span /></div>
-            <div className="scene-floor" />
-          </div>
           <div className="art-note note-bottom"><MapPin size={15} /> Your neighbourhood, your pace</div>
-          <div className="art-scribble">✳</div>
         </div>
       </section>
 
@@ -67,7 +56,7 @@ export default function HomePage() {
       </section>
 
       <section className="last-call"><div><p className="eyebrow">Your next hello is nearby</p><h2>Let’s make this<br /><em>city feel smaller.</em></h2></div><Link href="/community" className="button-primary">Explore Lantern <ArrowRight size={17} /></Link><Sparkles className="call-sparkle" size={28} /></section>
-      <footer className="landing-footer"><Link href="/" className="landing-brand"><span className="brand-mark"><Flame size={18} fill="currentColor" /></span><span>lantern<span className="brand-period">.</span></span></Link><span>From new places to familiar faces.</span><Link href="/brand-guide.html">Brand guide</Link></footer>
+      <footer className="landing-footer"><Link href="/" className="landing-brand"><span className="brand-mark"><Flame size={18} fill="currentColor" /></span><span>lantern<span className="brand-period">.</span></span></Link><span>From new places to familiar faces and safe spaces.</span><Link href="/brand-guide.html">Brand guide</Link></footer>
     </main>
   );
 }

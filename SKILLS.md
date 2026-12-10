@@ -4,7 +4,11 @@ This guide gives coding agents the product context and project conventions for c
 
 ## Product
 
-Lantern helps people make local connections through small, low-pressure meetups and welcoming community spaces. Its current launch cities are Manchester & Salford, London, Bristol, Southampton, and Portsmouth. The visual identity is warm, human, outdoorsy, and reassuring rather than corporate or overly polished.
+Lantern helps LGBTQ+ people make local connections through small, low-pressure meetups and welcoming community spaces. Its current launch areas are Manchester, London, Bristol, Southampton, Edinburgh, Dublin, and Llangollen. The visual identity is warm, human, outdoorsy, and reassuring rather than corporate or overly polished.
+
+## Permanent brand tagline
+
+The official Lantern tagline is **“From new places to familiar faces and safe spaces.”** Keep this exact wording and punctuation in the landing page, brand guide, and any future materials that use the tagline. Never remove, shorten, replace, or paraphrase it. Other supporting copy may accompany it. Keep safety claims elsewhere accurate and avoid implying a guarantee.
 
 ## Project map
 
