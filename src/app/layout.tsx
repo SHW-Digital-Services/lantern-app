@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Lantern | Manchester & Salford',
-  description: 'From new places to familiar faces and safe spaces.',
+  title: 'Lantern — Good things happen together',
+  description: 'Find your people through small plans and welcoming places near you.',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
