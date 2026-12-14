@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { supabase } from '@/lib/supabase';
+import Link from 'next/link';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type { User } from '@supabase/supabase-js';
 import {
   Flame,
@@ -203,6 +204,8 @@ export default function LanternApp() {
 
   // 1. Listen for Supabase Auth Session
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
+
     let alive = true;
     supabase.auth.getUser().then(({ data: { user: currentUser } }) => {
       if (alive) setUser(currentUser);
@@ -219,6 +222,8 @@ export default function LanternApp() {
   }, []);
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
+
     const timer = window.setTimeout(() => {
       if (new URLSearchParams(window.location.search).get('auth') === 'link-expired') {
         setIsAuthModalOpen(true);
@@ -257,13 +262,15 @@ export default function LanternApp() {
   };
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
+
     const timer = window.setTimeout(detectUserLocation, 0);
     return () => window.clearTimeout(timer);
   }, []);
 
   // 3. Load Live Plans, Safe Spaces, RSVPs & Realtime Chat for Current City
   useEffect(() => {
-    if (!currentCity) return;
+    if (!isSupabaseConfigured || !currentCity) return;
 
     const loadCityData = async () => {
       setLoadingData(true);
@@ -369,6 +376,28 @@ export default function LanternApp() {
     setNeighborhood(city.neighborhoods[0]);
     setLocationStatus('supported');
   };
+
+  if (!isSupabaseConfigured) {
+    return (
+      <main className="min-h-screen bg-[#E8F0DB]/50 text-[#183A1D] flex items-center justify-center p-6">
+        <section className="max-w-lg w-full bg-white rounded-3xl p-8 border border-[#183A1D]/15 shadow-sm text-center space-y-5">
+          <div className="w-14 h-14 rounded-full bg-[#183A1D] flex items-center justify-center text-[#F59E0B] mx-auto shadow-sm">
+            <Flame className="w-7 h-7 fill-[#F59E0B]" />
+          </div>
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-widest text-[#608D1C]">One last thing</p>
+            <h1 className="text-2xl font-serif font-bold">Lantern is almost ready</h1>
+            <p className="text-sm text-[#183A1D]/75 leading-relaxed">
+              The community needs a Supabase connection. Add <code>NEXT_PUBLIC_SUPABASE_URL</code> and <code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> (or <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code>) to this deployment&apos;s build environment, then redeploy.
+            </p>
+          </div>
+          <Link href="/" className="inline-flex items-center justify-center bg-[#183A1D] hover:bg-[#2A721D] text-white text-sm font-semibold px-5 py-3 rounded-full transition">
+            Back to the Lantern homepage
+          </Link>
+        </section>
+      </main>
+    );
+  }
 
   // CHECKING LOCATION VIEW
   if (locationStatus === 'checking') {

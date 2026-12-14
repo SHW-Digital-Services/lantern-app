@@ -42,5 +42,6 @@ The official Lantern tagline is **“From new places to familiar faces and safe 
 - Install dependencies with `npm install` and use the committed lockfile.
 - Run `npm run dev` for local development, `npm run lint` for linting, and `npm run build` for a production build when asked to verify changes.
 - Required public environment variables: `NEXT_PUBLIC_SUPABASE_URL` and either `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` or `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+- Missing Supabase build variables must not crash static prerendering. Keep the community route's setup message and never send requests through the placeholder Supabase client.
 - Keep `public/brand-guide.html` self-contained and usable by opening it directly; do not make it depend on Next.js or the app runtime.
 - Avoid unrelated rewrites of the community experience when working on the marketing site, authentication, or visual identity.
