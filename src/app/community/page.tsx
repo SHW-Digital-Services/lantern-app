@@ -21,6 +21,7 @@ import {
   Globe,
   LogIn,
   LogOut,
+  CalendarDays,
 } from 'lucide-react';
 
 type Tab = 'porch' | 'newcomers' | 'spaces' | 'my-plans';
@@ -33,7 +34,6 @@ type LaunchCity = {
   lng: number;
   radiusKm: number;
   neighborhoods: string[];
-  cohortCount: number;
 };
 
 const LAUNCH_CITIES: LaunchCity[] = [
@@ -44,7 +44,6 @@ const LAUNCH_CITIES: LaunchCity[] = [
     lng: -2.2426,
     radiusKm: 25,
     neighborhoods: ['Northern Quarter', 'Ancoats', 'Salford Quays', 'Salford / Peel Park', 'Chorlton / Didsbury'],
-    cohortCount: 18,
   },
   {
     id: 'london',
@@ -53,7 +52,6 @@ const LAUNCH_CITIES: LaunchCity[] = [
     lng: -0.1276,
     radiusKm: 35,
     neighborhoods: ['Soho', 'Hackney / Dalston', 'Vauxhall', 'Brixton', 'Camden'],
-    cohortCount: 42,
   },
   {
     id: 'bristol',
@@ -62,7 +60,6 @@ const LAUNCH_CITIES: LaunchCity[] = [
     lng: -2.5879,
     radiusKm: 20,
     neighborhoods: ['Old Market', 'Clifton', 'Stokes Croft', 'Harbourside', 'Southville'],
-    cohortCount: 15,
   },
   {
     id: 'southampton',
@@ -71,7 +68,6 @@ const LAUNCH_CITIES: LaunchCity[] = [
     lng: -1.4044,
     radiusKm: 18,
     neighborhoods: ['Bedford Place', 'Cultural Quarter', 'Ocean Village', 'Portswood', 'Highfield'],
-    cohortCount: 11,
   },
   {
     id: 'edinburgh',
@@ -80,7 +76,6 @@ const LAUNCH_CITIES: LaunchCity[] = [
     lng: -3.1883,
     radiusKm: 20,
     neighborhoods: ['Old Town', 'New Town', 'Leith', 'Bruntsfield', 'Stockbridge'],
-    cohortCount: 14,
   },
   {
     id: 'dublin',
@@ -89,7 +84,6 @@ const LAUNCH_CITIES: LaunchCity[] = [
     lng: -6.2603,
     radiusKm: 20,
     neighborhoods: ['Smithfield', 'Stoneybatter', 'Portobello', 'Ranelagh', 'Grand Canal Dock'],
-    cohortCount: 20,
   },
   {
     id: 'llangollen',
@@ -98,7 +92,6 @@ const LAUNCH_CITIES: LaunchCity[] = [
     lng: -3.1716,
     radiusKm: 12,
     neighborhoods: ['Town Centre', 'Bridge Street', 'Abbey Road', 'Riverside', 'Llantysilio'],
-    cohortCount: 8,
   },
 ];
 
@@ -138,6 +131,38 @@ type ChatMessage = {
   content: string;
 };
 
+type SavedDiscoveryPreferences = { soberFriendly: boolean; walkInBuddy: boolean; stepFree: boolean };
+
+function calendarStartFromLabel(label: string): Date | null {
+  const source = label.trim();
+  const time = source.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
+  if (!time) return null;
+  const now = new Date();
+  const normalized = source.toLowerCase();
+  const weekdayNames = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  let day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (normalized.includes('tomorrow')) day.setDate(day.getDate() + 1);
+  else if (!normalized.includes('today') && !normalized.includes('tonight')) {
+    const namedDay = weekdayNames.findIndex((name) => normalized.startsWith(name));
+    if (namedDay >= 0) {
+      const offset = (namedDay - day.getDay() + 7) % 7 || 7;
+      day.setDate(day.getDate() + offset);
+    } else {
+      const explicitDate = source.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+      if (!explicitDate) return null;
+      day = new Date(Number(explicitDate[1]), Number(explicitDate[2]) - 1, Number(explicitDate[3]));
+    }
+  }
+  let hour = Number(time[1]) % 12;
+  if (time[3].toLowerCase() === 'pm') hour += 12;
+  day.setHours(hour, Number(time[2] ?? 0), 0, 0);
+  return day;
+}
+
+function escapeCalendarText(value: string) {
+  return value.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+}
+
 const FILTERS = [
   { id: 'all', label: 'All Plans' },
   { id: 'today', label: 'Today' },
@@ -164,11 +189,6 @@ export default function LanternApp() {
   // Auth State
   const [user, setUser] = useState<User | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [authEmail, setAuthEmail] = useState('');
-  const [authDisplayName, setAuthDisplayName] = useState('');
-  const [authPronouns, setAuthPronouns] = useState('they/them');
-  const [magicLinkSent, setMagicLinkSent] = useState(false);
-  const [authSubmitting, setAuthSubmitting] = useState(false);
   const [authError, setAuthError] = useState('');
 
   // Location Gate State
@@ -201,6 +221,9 @@ export default function LanternApp() {
   const [spaceFilter, setSpaceFilter] = useState<string>('All');
   const [vouchedIds, setVouchedIds] = useState<string[]>([]);
   const [vibeCheckDone, setVibeCheckDone] = useState(false);
+  const [isSupporter, setIsSupporter] = useState(false);
+  const [savedDiscoveryPreferences, setSavedDiscoveryPreferences] = useState<SavedDiscoveryPreferences>({ soberFriendly: false, walkInBuddy: false, stepFree: false });
+  const [calendarMessage, setCalendarMessage] = useState('');
 
   // 1. Listen for Supabase Auth Session
   useEffect(() => {
@@ -222,12 +245,32 @@ export default function LanternApp() {
   }, []);
 
   useEffect(() => {
+    if (!user) {
+      setIsSupporter(false);
+      setSavedDiscoveryPreferences({ soberFriendly: false, walkInBuddy: false, stepFree: false });
+      return;
+    }
+    let alive = true;
+    void (async () => {
+      const [{ data: membership }, { data: saved }] = await Promise.all([
+        supabase.from('supporter_memberships').select('status,current_period_end').eq('user_id', user.id).maybeSingle(),
+        supabase.from('user_preferences').select('preferences').eq('user_id', user.id).maybeSingle(),
+      ]);
+      if (!alive) return;
+      const supporter = Boolean(membership && ['active', 'trialing'].includes(membership.status) && new Date(membership.current_period_end) > new Date());
+      setIsSupporter(supporter);
+      if (supporter && saved?.preferences) setSavedDiscoveryPreferences(saved.preferences as SavedDiscoveryPreferences);
+    })();
+    return () => { alive = false; };
+  }, [user]);
+
+  useEffect(() => {
     if (!isSupabaseConfigured) return;
 
     const timer = window.setTimeout(() => {
       if (new URLSearchParams(window.location.search).get('auth') === 'link-expired') {
         setIsAuthModalOpen(true);
-        setAuthError('That sign-in link has expired or was already used. Request a fresh link to continue.');
+        setAuthError('That email link has expired or was already used. Request a fresh one to continue.');
         window.history.replaceState({}, '', window.location.pathname);
       }
     }, 0);
@@ -339,37 +382,6 @@ export default function LanternApp() {
       supabase.removeChannel(channel);
     };
   }, [currentCity, user]);
-
-  // Send Magic Link Login
-  const handleSendMagicLink = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!authEmail.trim() || authSubmitting) return;
-    setAuthSubmitting(true);
-    setAuthError('');
-
-    try {
-      const { error } = await supabase.auth.signInWithOtp({
-        email: authEmail.trim().toLowerCase(),
-        options: {
-          emailRedirectTo: `${window.location.origin}/auth/confirm?next=/community`,
-          data: {
-            display_name: authDisplayName.trim() || authEmail.split('@')[0],
-            pronouns: authPronouns,
-          },
-        },
-      });
-
-      if (!error) {
-        setMagicLinkSent(true);
-      } else {
-        setAuthError(error.message);
-      }
-    } catch {
-      setAuthError('We couldn’t reach the sign-in service. Please check your connection and try again.');
-    } finally {
-      setAuthSubmitting(false);
-    }
-  };
 
   const selectCityManually = (city: LaunchCity) => {
     setCurrentCity(city);
@@ -617,12 +629,39 @@ export default function LanternApp() {
   };
 
   const filteredPlans = plans.filter((plan) => {
-    if (activeFilter === 'today') return plan.starts_at_label.toLowerCase().includes('tonight') || plan.starts_at_label.toLowerCase().includes('today');
-    if (activeFilter === 'weekend') return plan.starts_at_label.startsWith('Sat') || plan.starts_at_label.startsWith('Sun');
-    if (activeFilter === 'sober') return plan.is_sober_friendly;
-    if (activeFilter === 'buddy') return plan.plan_type === 'walk_in_buddy';
+    if (activeFilter === 'today' && !(plan.starts_at_label.toLowerCase().includes('tonight') || plan.starts_at_label.toLowerCase().includes('today'))) return false;
+    if (activeFilter === 'weekend' && !(plan.starts_at_label.startsWith('Sat') || plan.starts_at_label.startsWith('Sun'))) return false;
+    if (activeFilter === 'sober' && !plan.is_sober_friendly) return false;
+    if (activeFilter === 'buddy' && plan.plan_type !== 'walk_in_buddy') return false;
+    if (isSupporter && savedDiscoveryPreferences.soberFriendly && !plan.is_sober_friendly) return false;
+    if (isSupporter && savedDiscoveryPreferences.walkInBuddy && plan.plan_type !== 'walk_in_buddy') return false;
+    if (isSupporter && savedDiscoveryPreferences.stepFree && !/step-free/i.test(plan.accessibility_note)) return false;
     return true;
   });
+
+  const addPlanToCalendar = (plan: Plan) => {
+    const start = calendarStartFromLabel(plan.starts_at_label);
+    if (!start) {
+      setCalendarMessage(`We couldn’t read “${plan.starts_at_label}” as a calendar time. Ask the host to add a clear weekday or date and time.`);
+      return;
+    }
+    const end = new Date(start.getTime() + 60 * 60 * 1000);
+    const toUtc = (date: Date) => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const calendar = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Lantern//Community//EN', 'BEGIN:VEVENT',
+      `UID:${plan.id}@lantern-lgbtq.online`, `DTSTAMP:${toUtc(new Date())}`, `DTSTART:${toUtc(start)}`, `DTEND:${toUtc(end)}`,
+      `SUMMARY:${escapeCalendarText(`Lantern: ${plan.title}`)}`,
+      `DESCRIPTION:${escapeCalendarText(`Hosted by ${plan.host_name}. Meeting area: ${plan.neighborhood}. Exact meeting details stay in Lantern.`)}`,
+      `LOCATION:${escapeCalendarText(plan.neighborhood)}`, 'END:VEVENT', 'END:VCALENDAR',
+    ].join('\r\n');
+    const href = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = href;
+    anchor.download = `lantern-${plan.id}.ics`;
+    anchor.click();
+    URL.revokeObjectURL(href);
+    setCalendarMessage('Calendar file saved. It contains the neighbourhood only; check Lantern for the exact meeting details.');
+  };
 
   const myJoinedPlans = plans.filter((p) => joinedIds.includes(p.id));
 
@@ -665,13 +704,16 @@ export default function LanternApp() {
                 Sign In
               </button>
             ) : (
-              <button
-                onClick={() => supabase.auth.signOut()}
-                title="Sign out"
-                className="p-2 rounded-full border border-[#183A1D]/15 bg-white text-[#183A1D]/70 hover:text-[#183A1D]"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
+              <div className="flex items-center gap-2">
+                <Link href="/profile" className="text-xs font-semibold text-[#2A721D] hover:underline">Profile</Link>
+                <button
+                  onClick={() => supabase.auth.signOut()}
+                  title="Sign out"
+                  className="p-2 rounded-full border border-[#183A1D]/15 bg-white text-[#183A1D]/70 hover:text-[#183A1D]"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
             )}
             <button
               onClick={() => openHostModalWithDefaults()}
@@ -810,7 +852,7 @@ export default function LanternApp() {
                 </h3>
               </div>
               <span className="text-xs bg-[#2A721D] text-white px-2.5 py-1 rounded-full">
-                {currentCity.cohortCount} Members
+                Say hello
               </span>
             </div>
 
@@ -1020,6 +1062,8 @@ export default function LanternApp() {
           </section>
 
           <section className="space-y-3">
+            {isSupporter && <div className="rounded-xl border border-[#183A1D]/10 bg-[#F5F9EE] p-3 text-xs text-[#183A1D]/70"><span className="font-semibold text-[#2A721D]">Your saved preferences are on.</span> <Link href="/supporter" className="underline">Edit them</Link></div>}
+            {calendarMessage && <p role="status" className="rounded-xl bg-[#E8F0DB] p-3 text-xs">{calendarMessage}</p>}
             <h3 className="text-sm font-semibold text-[#183A1D]/80">
               Upcoming Spots ({myJoinedPlans.length})
             </h3>
@@ -1030,7 +1074,7 @@ export default function LanternApp() {
                   onClick={() => setIsAuthModalOpen(true)}
                   className="bg-[#2A721D] text-white text-xs font-semibold px-5 py-2.5 rounded-full"
                 >
-                  Sign In with Magic Link
+                  Sign in or create an account
                 </button>
               </div>
             ) : myJoinedPlans.length === 0 ? (
@@ -1063,6 +1107,7 @@ export default function LanternApp() {
                   <p className="text-xs bg-[#E8F0DB] text-[#183A1D] px-3 py-1.5 rounded-lg">
                     <strong>Meeting Spot:</strong> {plan.exact_meeting_spot}
                   </p>
+                  {isSupporter && <button onClick={() => addPlanToCalendar(plan)} className="inline-flex items-center gap-1.5 rounded-full border border-[#183A1D]/15 px-3 py-1.5 text-[11px] font-semibold text-[#2A721D] hover:bg-[#E8F0DB]"><CalendarDays className="h-3.5 w-3.5" /> Add to calendar</button>}
                 </div>
               ))
             )}
@@ -1070,81 +1115,37 @@ export default function LanternApp() {
         </main>
       )}
 
-      {/* MAGIC LINK SIGN-IN MODAL */}
+      {/* AUTH CHOICE MODAL */}
       {isAuthModalOpen && (
         <div className="fixed inset-0 z-50 bg-[#183A1D]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-xl border border-[#183A1D]/15 space-y-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="auth-choice-heading" className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-xl border border-[#183A1D]/15 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Flame className="w-5 h-5 text-[#F59E0B] fill-[#F59E0B]" />
-                <h3 className="text-lg font-serif font-bold text-[#183A1D]">Join Lantern</h3>
+                <h3 id="auth-choice-heading" className="text-lg font-serif font-bold text-[#183A1D]">Your Lantern account</h3>
               </div>
               <button
                 onClick={() => {
                   setIsAuthModalOpen(false);
-                  setMagicLinkSent(false);
                   setAuthError('');
                 }}
+                aria-label="Close account options"
                 className="p-1.5 rounded-full hover:bg-[#E8F0DB]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-
-            {!magicLinkSent ? (
-              <form onSubmit={handleSendMagicLink} className="space-y-3 text-xs">
-                <p className="text-[#183A1D]/75 leading-relaxed">
-                  No passwords needed. Enter your email and we’ll send a one-tap sign-in link.
-                </p>
-                <div>
-                  <label className="block font-semibold mb-1">First Name / Nickname</label>
-                  <input
-                    type="text"
-                    required
-                    value={authDisplayName}
-                    onChange={(e) => setAuthDisplayName(e.target.value)}
-                    placeholder="e.g., Charlie"
-                    className="w-full rounded-xl border border-[#183A1D]/20 px-3.5 py-2.5 focus:outline-none focus:border-[#2A721D]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">Pronouns</label>
-                  <input
-                    type="text"
-                    value={authPronouns}
-                    onChange={(e) => setAuthPronouns(e.target.value)}
-                    placeholder="e.g., they/them, she/her, he/him"
-                    className="w-full rounded-xl border border-[#183A1D]/20 px-3.5 py-2.5 focus:outline-none focus:border-[#2A721D]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">Email Address</label>
-                  <input
-                    type="email"
-                    required
-                    value={authEmail}
-                    onChange={(e) => setAuthEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    className="w-full rounded-xl border border-[#183A1D]/20 px-3.5 py-2.5 focus:outline-none focus:border-[#2A721D]"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={authSubmitting}
-                  className="w-full bg-[#2A721D] hover:bg-[#183A1D] text-white font-semibold py-3 rounded-full transition text-sm"
-                >
-                  {authSubmitting ? 'Sending link…' : 'Send Magic Link'}
-                </button>
-                {authError && <p role="alert" className="text-red-700 text-xs">{authError}</p>}
-              </form>
-            ) : (
-              <div className="bg-[#E8F0DB] rounded-2xl p-4 text-center space-y-2">
-                <p className="text-sm font-semibold text-[#183A1D]">Check your inbox!</p>
-                <p className="text-xs text-[#183A1D]/80">
-                  We sent a magic sign-in link to <strong>{authEmail}</strong>. Click it to jump straight back in.
-                </p>
-              </div>
-            )}
+            <p className="text-sm text-[#183A1D]/75 leading-relaxed">
+              {authError || 'Use your email and password to sign in or create a Lantern account.'}
+            </p>
+            <div className="grid gap-2">
+              <Link href="/sign-in" className="inline-flex items-center justify-center bg-[#183A1D] hover:bg-[#2A721D] text-white font-semibold py-3 rounded-full transition text-sm">
+                Sign in
+              </Link>
+              <Link href="/sign-up" className="inline-flex items-center justify-center border border-[#183A1D]/20 bg-[#E8F0DB]/60 hover:bg-[#E8F0DB] text-[#183A1D] font-semibold py-3 rounded-full transition text-sm">
+                Create an account
+              </Link>
+            </div>
           </div>
         </div>
       )}

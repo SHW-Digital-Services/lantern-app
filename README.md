@@ -20,6 +20,17 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Lantern Supporter billing
+
+Supporter checkout uses Stripe Checkout for £4.99 monthly or £39.99 yearly billing. Before enabling it in an environment:
+
+1. Apply `supabase/migrations/202612160001_supporter_features.sql` to the Supabase project. The migration creates member status, private discovery preferences, and the supporter feedback group with row-level security.
+2. Set `SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and `APP_URL` in the server environment. Keep all of these server-only. `APP_URL` should be the canonical HTTPS site URL; use `http://localhost:3000` during local development.
+3. Configure a Stripe customer portal in the Stripe Dashboard.
+4. Add a Stripe webhook pointing to `/api/supporter/webhook` for `customer.subscription.created`, `customer.subscription.updated`, and `customer.subscription.deleted`.
+
+Only signed Stripe subscription events grant or remove supporter access. Checkout returning to the site does not grant membership by itself. The profile badge is shown on `/profile` only. The current Supabase project has no existing tables, so its existing community data tables still need their own schema setup before the community features can run against it.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

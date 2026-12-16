@@ -10,8 +10,8 @@ export async function GET(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  if (!url || !key) return NextResponse.redirect(new URL('/community?auth=not-configured', origin));
-  if (!code) return NextResponse.redirect(new URL('/community?auth=link-expired', origin));
+  if (!url || !key) return NextResponse.redirect(new URL('/sign-in?error=not-configured', origin));
+  if (!code) return NextResponse.redirect(new URL('/sign-in?error=link-expired', origin));
 
   const response = NextResponse.redirect(next);
   const supabase = createServerClient(url, key, {
@@ -24,6 +24,6 @@ export async function GET(request: NextRequest) {
   });
 
   const { error } = await supabase.auth.exchangeCodeForSession(code);
-  if (error) return NextResponse.redirect(new URL('/community?auth=link-expired', origin));
+  if (error) return NextResponse.redirect(new URL('/sign-in?error=link-expired', origin));
   return response;
 }

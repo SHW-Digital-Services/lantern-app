@@ -14,6 +14,8 @@ The official Lantern tagline is **“From new places to familiar faces and safe 
 
 - `src/app/page.tsx` is the public marketing landing page.
 - `src/app/community/page.tsx` is the interactive local community experience.
+- `src/app/sign-in/page.tsx` and `src/app/sign-up/page.tsx` are separate email-and-password authentication pages, sharing `src/components/auth-page.tsx`.
+- `src/app/forgot-password/page.tsx` and `src/app/reset-password/page.tsx` handle password recovery.
 - `src/app/auth/confirm/route.ts` exchanges Supabase PKCE magic-link codes for cookie sessions.
 - `src/lib/supabase.ts` creates the browser Supabase client.
 - `src/lib/supabase/proxy.ts` refreshes Supabase auth cookies for Next.js requests.
@@ -31,7 +33,9 @@ The official Lantern tagline is **“From new places to familiar faces and safe 
 ## Authentication and data
 
 - Use `@supabase/ssr` browser/server clients so sessions live in secure cookies and survive navigation and refresh.
-- Magic links must redirect to `/auth/confirm?next=/community`; the callback exchanges the one-time code with `exchangeCodeForSession`.
+- Keep sign-in and sign-up as separate routes. Sign-in uses `signInWithPassword`; sign-up uses `signUp` and stores display name and pronouns as user metadata.
+- Password reset requests use `resetPasswordForEmail` with a redirect through `/auth/confirm?next=/reset-password`; the callback exchanges the PKCE code with `exchangeCodeForSession` before password update.
+- Keep sign-in and sign-up linked to each other, include a password recovery path, and preserve the Lantern tagline: “From new places to familiar faces and safe spaces.”
 - Never put a Supabase service-role or secret key in client code or a `NEXT_PUBLIC_` variable. The browser uses the publishable key (or legacy anon key).
 - Treat user metadata as profile/display data only. Never use it for authorization. Database access must be protected by appropriate Supabase RLS policies.
 - Do not assume tables or policies exist. Check the project's Supabase schema and policies before changing data access behavior.

@@ -14,7 +14,10 @@ export default function HomePage() {
         </Link>
         <nav className="landing-nav" aria-label="Main navigation">
           <a href="#how-it-works">How it works</a><a href="#our-promise">Our promise</a>
-          <Link href="/community" className="nav-cta">Explore your city <ArrowRight size={15} /></Link>
+          <Link href="/community" className="nav-explore">Explore your city</Link>
+          <Link href="/supporter" className="nav-signin">Support Lantern</Link>
+          <Link href="/sign-in" className="nav-signin">Sign in</Link>
+          <Link href="/sign-up" className="nav-cta">Join Lantern <ArrowRight size={15} /></Link>
         </nav>
       </header>
 
@@ -24,7 +27,7 @@ export default function HomePage() {
           <h1>Good things<br />happen <em>together.</em></h1>
           <p className="hero-intro">New city, new chapter, or just fancy getting out? Lantern helps LGBTQ+ people find their people through small plans and welcoming local spaces.</p>
           <div className="hero-actions">
-            <Link href="/community" className="button-primary">Find your people <ArrowRight size={17} /></Link>
+            <Link href="/sign-up" className="button-primary">Find your people <ArrowRight size={17} /></Link>
             <a href="#how-it-works" className="text-link">Get to know Lantern <ArrowDown size={15} /></a>
           </div>
           <div className="hero-proof"><div className="avatar-stack"><i>J</i><i>M</i><i>A</i><i>+</i></div><span>From new places to familiar faces and safe spaces.</span></div>

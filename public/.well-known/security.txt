@@ -1,0 +1,4 @@
+Contact: mailto:IT@lantern-lgbt.online
+Expires: 2027-12-14T23:59:59Z
+Preferred-Languages: en
+Canonical: https://lantern-lgbtq.online/.well-known/security.txt
