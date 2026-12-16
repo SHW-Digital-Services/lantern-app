@@ -1,5 +1,5 @@
 import { auditCrmAction as audit, getCrmAccess as access } from '@/lib/crm-server';
-import { SUPPORTER_PRICES, stripeRequest } from '@/lib/stripe';
+import { stripeErrorMessage, SUPPORTER_PRICES, stripeRequest } from '@/lib/stripe';
 
 export const runtime = 'nodejs';
 const CRM_CITY_IDS = new Set(['manchester', 'london', 'bristol', 'southampton', 'edinburgh', 'dublin', 'llangollen']);
@@ -136,8 +136,9 @@ export async function POST(request: Request) {
       await audit(service, user, 'subscription.checkout_created', 'subscription', session.id, { userId: body.userId, interval: body.interval });
       return Response.json({ url: session.url });
     } catch (error) {
-      console.error('Could not create a Supporter checkout session.', error);
-      return jsonError(error instanceof Error ? error.message : 'Could not create the Supporter checkout session.', 502);
+      const message = stripeErrorMessage(error);
+      console.error(`Could not create a Supporter checkout session: ${message}`);
+      return jsonError(message, 502);
     }
   }
 
@@ -289,8 +290,9 @@ export async function POST(request: Request) {
       await audit(service, user, 'payment.checkout_created', 'payment', paymentId, { userId: body.userId, amount, currency: 'gbp', source: 'one_time' });
       return Response.json({ url: session.url });
     } catch (error) {
-      console.error('Could not create the one-time payment checkout.', error);
-      return jsonError(error instanceof Error ? error.message : 'Could not create a payment checkout.', 502);
+      const message = stripeErrorMessage(error);
+      console.error(`Could not create the one-time payment checkout: ${message}`);
+      return jsonError(message, 502);
     }
   }
 

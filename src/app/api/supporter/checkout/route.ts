@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { stripeRequest, SUPPORTER_PRICES, type SupporterInterval } from '@/lib/stripe';
+import { stripeErrorMessage, stripeRequest, SUPPORTER_PRICES, type SupporterInterval } from '@/lib/stripe';
 
 export async function POST(request: Request) {
   const supabase = await createSupabaseServerClient();
@@ -36,7 +36,6 @@ export async function POST(request: Request) {
     mode: 'subscription',
     success_url: `${url.origin}/profile?billing=success`,
     cancel_url: `${url.origin}/supporter?billing=cancelled`,
-    customer_email: user.email ?? '',
     client_reference_id: user.id,
     'line_items[0][quantity]': '1',
     'line_items[0][price_data][currency]': 'gbp',
@@ -46,13 +45,15 @@ export async function POST(request: Request) {
     'metadata[user_id]': user.id,
     'subscription_data[metadata][user_id]': user.id,
   });
+  if (user.email) params.set('customer_email', user.email);
 
   try {
     const session = await stripeRequest<{ url?: string }>('checkout/sessions', params);
     if (!session.url) throw new Error('Stripe did not return a checkout link.');
     return NextResponse.json({ url: session.url });
   } catch (error) {
-    console.error('Supporter checkout could not be created.', error);
+    const message = stripeErrorMessage(error);
+    console.error(`Supporter checkout could not be created: ${message}`);
     return NextResponse.json({ error: 'Checkout is unavailable right now. Please try again later.' }, { status: 502 });
   }
 }

@@ -577,18 +577,22 @@ export default function LanternApp() {
     }
   };
 
-  const openHostModalWithDefaults = (presetNeighborhood?: string, presetExactSpot?: string) => {
+  const openHostModalWithDefaults = (
+    presetNeighborhood?: string,
+    presetExactSpot?: string,
+    requestedPlanType: 'micro_meetup' | 'walk_in_buddy' = 'micro_meetup'
+  ) => {
     if (!user) {
       setIsAuthModalOpen(true);
       return;
     }
-    if (!isSupporter) {
+    if (!isSupporter && requestedPlanType !== 'walk_in_buddy') {
       setIsSupporterPromptOpen(true);
       return;
     }
     setEditingPlanId(null);
     setPlanCityId(currentCity.id);
-    setPlanType('micro_meetup');
+    setPlanType(requestedPlanType);
     setTitle('');
     setExactSpot(presetExactSpot ?? '');
     setStartsAtLabel('Tomorrow, 6:00 PM');
@@ -603,7 +607,7 @@ export default function LanternApp() {
   };
 
   const openHostedPlanForEdit = (plan: Plan) => {
-    if (!isSupporter) {
+    if (!isSupporter && (plan.plan_type !== 'walk_in_buddy' || plan.ticket_price_pence !== null)) {
       setIsSupporterPromptOpen(true);
       return;
     }
@@ -629,17 +633,17 @@ export default function LanternApp() {
       setIsAuthModalOpen(true);
       return;
     }
-    if (!isSupporter) {
-      setIsHostModalOpen(false);
-      setIsSupporterPromptOpen(true);
-      return;
-    }
     if (!title.trim() || !exactSpot.trim()) return;
 
     const pounds = ticketPricePounds.trim() ? Number(ticketPricePounds) : 0;
     const pence = Math.round(pounds * 100);
     if (!Number.isFinite(pounds) || pounds < 0 || Math.abs(pounds * 100 - pence) > 1e-8 || (pence > 0 && pence < 30) || pence > 1_000_000) {
       setHostPlanMessage('Set a ticket price between £0.30 and £10,000, with no more than two decimal places.');
+      return;
+    }
+    if (!isSupporter && (planType !== 'walk_in_buddy' || pence > 0)) {
+      setIsHostModalOpen(false);
+      setIsSupporterPromptOpen(true);
       return;
     }
 
@@ -1088,10 +1092,7 @@ export default function LanternApp() {
               Heading to a queer comedy night, pride mixer, or community group in {currentCity.name} for the first time? Post a <strong>Walk-In Buddy</strong> request to meet outside 15 minutes early.
             </p>
             <button
-              onClick={() => {
-                setPlanType('walk_in_buddy');
-                openHostModalWithDefaults();
-              }}
+              onClick={() => openHostModalWithDefaults(undefined, undefined, 'walk_in_buddy')}
               className="text-xs font-semibold bg-[#183A1D] text-[#F59E0B] px-4 py-2 rounded-full hover:bg-[#2A721D] hover:text-white transition"
             >
               + Request a Walk-In Buddy
@@ -1405,7 +1406,9 @@ export default function LanternApp() {
               <div className="flex items-center gap-2">
                 <Flame className="w-5 h-5 text-[#F59E0B] fill-[#F59E0B]" />
                 <h3 className="text-lg font-serif font-bold text-[#183A1D]">
-                  {editingPlanId ? 'Edit hosted plan' : `Host in ${LAUNCH_CITIES.find((city) => city.id === planCityId)?.name ?? currentCity.name}`}
+                  {editingPlanId
+                    ? planType === 'walk_in_buddy' ? 'Edit Walk-In Buddy request' : 'Edit hosted plan'
+                    : planType === 'walk_in_buddy' ? 'Request a Walk-In Buddy' : `Host in ${LAUNCH_CITIES.find((city) => city.id === planCityId)?.name ?? currentCity.name}`}
                 </h3>
               </div>
               <button
@@ -1421,7 +1424,7 @@ export default function LanternApp() {
                 <label className="block font-semibold text-[#183A1D] mb-1.5">
                   What kind of plan is this?
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                {isSupporter ? <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setPlanType('micro_meetup')}
@@ -1444,7 +1447,9 @@ export default function LanternApp() {
                   >
                     Walk-In Buddy
                   </button>
-                </div>
+                </div> : <p className="rounded-xl bg-[#F59E0B]/15 p-3 text-[#183A1D]/80">
+                  Free Walk-In Buddy requests are open to every Lantern member. Micro-Meetups and paid events require an active Supporter membership.
+                </p>}
               </div>
 
               <div>
@@ -1561,7 +1566,7 @@ export default function LanternApp() {
                 />
               </div>
 
-              <div>
+              {isSupporter && <div>
                 <label htmlFor="plan-ticket-price" className="block font-semibold text-[#183A1D] mb-1">
                   Ticket price in GBP (leave blank for a free event)
                 </label>
@@ -1580,7 +1585,7 @@ export default function LanternApp() {
                 <p className="mt-1 text-[11px] leading-relaxed text-[#183A1D]/65">
                   Paid events are hidden until staff approve them. Guests pay securely through Stripe Checkout.
                 </p>
-              </div>
+              </div>}
 
               {hostPlanMessage && <p role="alert" className="rounded-xl bg-[#984b3c]/10 p-3 text-xs text-[#984b3c]">{hostPlanMessage}</p>}
 
@@ -1589,7 +1594,7 @@ export default function LanternApp() {
                 disabled={isSubmittingPlan}
                 className="w-full bg-[#2A721D] hover:bg-[#183A1D] text-white font-semibold py-3 rounded-full shadow-sm transition text-sm disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {isSubmittingPlan ? 'Saving…' : editingPlanId ? 'Save changes for review' : 'Submit plan for approval'}
+                {isSubmittingPlan ? 'Saving…' : editingPlanId ? 'Save changes for review' : planType === 'walk_in_buddy' ? 'Submit buddy request for approval' : 'Submit plan for approval'}
               </button>
             </form>
           </div>

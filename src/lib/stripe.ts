@@ -5,6 +5,15 @@ export const SUPPORTER_PRICES: Record<SupporterInterval, { amount: number; label
   year: { amount: 3999, label: '£39.99 / year' },
 };
 
+export function stripeErrorMessage(error: unknown) {
+  if (error instanceof Error) return error.message;
+  if (typeof error === 'string') return error;
+  if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') {
+    return error.message;
+  }
+  return 'Stripe returned an unexpected checkout error.';
+}
+
 export async function stripeRequest<T>(path: string, body = new URLSearchParams(), method: 'GET' | 'POST' = 'POST', idempotencyKey?: string): Promise<T> {
   const secret = process.env.STRIPE_SECRET_KEY;
   if (!secret) throw new Error('Stripe is not configured.');

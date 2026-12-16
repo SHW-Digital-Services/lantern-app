@@ -56,7 +56,7 @@ export async function POST(request: Request) {
   if (typeof body.id !== 'string') return jsonError('Choose a plan to manage.', 400);
 
   const { data: plan, error: planError } = await service.from('plans')
-    .select('id,host_id,host_cancelled_at')
+    .select('id,host_id,host_cancelled_at,plan_type,ticket_price_pence')
     .eq('id', body.id)
     .maybeSingle();
   if (planError) return jsonError('Could not load this plan.', 500);
@@ -184,7 +184,17 @@ export async function POST(request: Request) {
     .eq('user_id', user.id)
     .maybeSingle();
   if (membershipError) return jsonError('Could not verify your Supporter membership.', 500);
-  if (!membership || !['active', 'trialing'].includes(membership.status) || new Date(membership.current_period_end) <= new Date()) {
+  const hasActiveSupporter = Boolean(
+    membership &&
+    ['active', 'trialing'].includes(membership.status) &&
+    new Date(membership.current_period_end) > new Date()
+  );
+  if (!hasActiveSupporter && (
+    plan.plan_type !== 'walk_in_buddy' ||
+    plan.ticket_price_pence !== null ||
+    body.planType !== 'walk_in_buddy' ||
+    body.ticketPricePence !== null
+  )) {
     return jsonError('An active Supporter membership is required to edit hosted plans.', 403);
   }
   if (plan.host_cancelled_at) return jsonError('Cancelled plans cannot be edited.', 409);

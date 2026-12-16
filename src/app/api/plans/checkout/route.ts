@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { stripeRequest } from '@/lib/stripe';
+import { stripeErrorMessage, stripeRequest } from '@/lib/stripe';
 
 function jsonError(error: string, status: number) {
   return NextResponse.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -163,7 +163,8 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ url: session.url });
   } catch (error) {
-    console.error('Could not create an event ticket checkout session.', error);
+    const message = stripeErrorMessage(error);
+    console.error(`Could not create an event ticket checkout session: ${message}`);
     return jsonError('Ticket checkout is unavailable right now. Please try again later.', 502);
   }
 }
