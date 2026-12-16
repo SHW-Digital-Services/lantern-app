@@ -208,6 +208,7 @@ export default function LanternApp() {
 
   // Host a Plan Modal State
   const [isHostModalOpen, setIsHostModalOpen] = useState(false);
+  const [isSupporterPromptOpen, setIsSupporterPromptOpen] = useState(false);
   const [planType, setPlanType] = useState<'micro_meetup' | 'walk_in_buddy'>('micro_meetup');
   const [title, setTitle] = useState('');
   const [neighborhood, setNeighborhood] = useState('');
@@ -224,6 +225,7 @@ export default function LanternApp() {
   const [isSupporter, setIsSupporter] = useState(false);
   const [savedDiscoveryPreferences, setSavedDiscoveryPreferences] = useState<SavedDiscoveryPreferences>({ soberFriendly: false, walkInBuddy: false, stepFree: false });
   const [calendarMessage, setCalendarMessage] = useState('');
+  const [planSubmissionMessage, setPlanSubmissionMessage] = useState('');
 
   // 1. Listen for Supabase Auth Session
   useEffect(() => {
@@ -323,6 +325,7 @@ export default function LanternApp() {
         .from('plans')
         .select('*')
         .eq('city_id', currentCity.id)
+        .eq('moderation_status', 'approved')
         .order('created_at', { ascending: false });
 
       // Fetch Attendee Counts
@@ -542,6 +545,11 @@ export default function LanternApp() {
       setIsAuthModalOpen(true);
       return;
     }
+    if (!isSupporter) {
+      setIsSupporterPromptOpen(true);
+      return;
+    }
+    setPlanSubmissionMessage('');
     setNeighborhood(presetNeighborhood || currentCity.neighborhoods[0]);
     if (presetExactSpot) setExactSpot(presetExactSpot);
     setIsHostModalOpen(true);
@@ -549,12 +557,22 @@ export default function LanternApp() {
 
   const handleCreatePlan = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !title.trim() || !exactSpot.trim()) return;
+    if (!user) {
+      setIsHostModalOpen(false);
+      setIsAuthModalOpen(true);
+      return;
+    }
+    if (!isSupporter) {
+      setIsHostModalOpen(false);
+      setIsSupporterPromptOpen(true);
+      return;
+    }
+    if (!title.trim() || !exactSpot.trim()) return;
 
     const hostName = user.user_metadata?.display_name || user.email?.split('@')[0] || 'Member';
     const hostPronouns = user.user_metadata?.pronouns || 'they/them';
 
-    const { data: insertedPlan, error } = await supabase
+    const { error } = await supabase
       .from('plans')
       .insert({
         city_id: currentCity.id,
@@ -569,18 +587,15 @@ export default function LanternApp() {
         max_spots: maxSpots,
         is_sober_friendly: isSoberFriendly,
         accessibility_note: accessibilityNote.trim() || 'Welcoming & low-pressure',
-      })
-      .select()
-      .single();
+        moderation_status: 'pending',
+      });
 
-    if (!error && insertedPlan) {
-      await supabase.from('plan_attendees').insert({ plan_id: insertedPlan.id, user_id: user.id });
-      setPlans((prev) => [{ ...insertedPlan, attendee_count: 1 }, ...prev]);
-      setJoinedIds((prev) => [...prev, insertedPlan.id]);
+    if (!error) {
       setTitle('');
       setExactSpot('');
       setIsHostModalOpen(false);
       setActiveTab('porch');
+      setPlanSubmissionMessage('Your plan has been sent to the Lantern team for review. It will appear in the community after approval.');
     } else if (error) {
       alert(error.message);
     }
@@ -734,6 +749,7 @@ export default function LanternApp() {
             <p className="text-sm text-[#183A1D]/75">
               From new places to familiar faces and safe spaces.
             </p>
+            {planSubmissionMessage && <p role="status" className="mt-3 rounded-xl bg-[#E8F0DB] p-3 text-xs text-[#183A1D]">{planSubmissionMessage}</p>}
           </div>
 
           <div className="flex gap-2 overflow-x-auto pb-3 no-scrollbar">
@@ -1146,6 +1162,25 @@ export default function LanternApp() {
                 Create an account
               </Link>
             </div>
+          </div>
+        </div>
+      )}
+
+      {isSupporterPromptOpen && (
+        <div className="fixed inset-0 z-50 bg-[#183A1D]/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="supporter-hosting-heading" className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-xl border border-[#183A1D]/15 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 id="supporter-hosting-heading" className="text-lg font-serif font-bold text-[#183A1D]">Hosting is a Supporter perk</h3>
+              <button onClick={() => setIsSupporterPromptOpen(false)} aria-label="Close Supporter information" className="p-1.5 rounded-full hover:bg-[#E8F0DB]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-sm leading-relaxed text-[#183A1D]/75">
+              An active Supporter membership is needed to host. Once submitted, your plan will be reviewed by Lantern staff before it appears in the community.
+            </p>
+            <Link href="/supporter" className="inline-flex w-full items-center justify-center rounded-full bg-[#183A1D] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#2A721D]">
+              Become a Supporter
+            </Link>
           </div>
         </div>
       )}
