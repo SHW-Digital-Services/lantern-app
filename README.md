@@ -25,6 +25,7 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 Supporter checkout uses Stripe Checkout for £4.99 monthly or £39.99 yearly billing. Before enabling it in an environment:
 
 1. Apply the Supabase migrations in filename order: `202612160001_supporter_features.sql`, `202612160002_lantern_crm_and_moderation.sql`, `202612160003_crm_billing.sql`, `202612160004_add_plan_title.sql`, `202612160005_supporter_plan_hosting_moderation.sql`, and `202612160006_host_plan_management_and_tickets.sql`.
+   If applying migration 006 stopped with a duplicate-policy error, rerun the full file; it drops its policy names before recreating them.
 2. Set `SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and `APP_URL` in the server environment. Keep all of these server-only. `APP_URL` should be the canonical HTTPS site URL; use `http://localhost:3000` during local development.
 3. Configure a Stripe customer portal in the Stripe Dashboard.
 4. Add a Stripe webhook pointing to `/api/supporter/webhook` for `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `invoice.paid`, `invoice.payment_failed`, and `charge.refunded`.
