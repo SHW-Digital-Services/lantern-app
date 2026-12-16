@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { verifyStripeSignature } from '@/lib/stripe';
+import { stripeRequest, verifyStripeSignature } from '@/lib/stripe';
 
 type StripeEvent = {
   type: string;
@@ -122,17 +122,111 @@ export async function POST(request: Request) {
       : event.type === 'checkout.session.async_payment_succeeded' || object.payment_status === 'paid'
         ? 'paid'
         : 'pending';
+    const { data: existingPayment, error: existingPaymentError } = await admin.from('crm_payments')
+      .select('id,status,plan_id,user_id')
+      .eq('id', paymentId)
+      .maybeSingle();
+    if (existingPaymentError) {
+      console.error('Could not load a checkout payment before syncing it.', existingPaymentError.message);
+      return NextResponse.json({ error: 'Payment sync failed.' }, { status: 500 });
+    }
+    if (!existingPayment) return NextResponse.json({ received: true });
+
+    const finalPaymentStatus = ['refunded', 'partially_refunded', 'refund_pending'].includes(existingPayment.status)
+      ? existingPayment.status
+      : paymentStatus;
     const { error } = await admin.from('crm_payments').update({
       stripe_payment_intent_id: referenceId(object.payment_intent),
       stripe_customer_id: referenceId(object.customer),
       amount_total: numeric(object.amount_total) ?? 0,
       currency: text(object.currency)?.toLowerCase() ?? 'gbp',
-      status: paymentStatus,
+      status: finalPaymentStatus,
       updated_at: new Date().toISOString(),
     }).eq('id', paymentId);
     if (error) {
       console.error('Could not sync one-time payment.', error.message);
       return NextResponse.json({ error: 'Payment sync failed.' }, { status: 500 });
+    }
+
+    if (existingPayment.plan_id && finalPaymentStatus === 'paid') {
+      const { data: confirmed, error: confirmError } = await admin.rpc('confirm_plan_ticket', { p_payment_id: paymentId });
+      if (confirmError) {
+        console.error('Could not confirm a paid plan ticket.', confirmError.message);
+        return NextResponse.json({ error: 'Ticket confirmation failed.' }, { status: 500 });
+      }
+      if (!confirmed) {
+        const paymentIntentId = referenceId(object.payment_intent);
+        if (!paymentIntentId) {
+          console.error('A paid event checkout has no payment intent to refund.');
+          return NextResponse.json({ error: 'Unavailable event ticket could not be refunded.' }, { status: 500 });
+        }
+        try {
+          const refund = await stripeRequest<{ status?: string }>(
+            'refunds',
+            new URLSearchParams({ payment_intent: paymentIntentId }),
+            'POST',
+            `crm-payment-refund-${paymentId}`
+          );
+          const status = refund.status === 'succeeded' ? 'refunded' : 'refund_pending';
+          const { error: refundUpdateError } = await admin.from('crm_payments').update({
+            status,
+            refunded_at: status === 'refunded' ? new Date().toISOString() : null,
+            updated_at: new Date().toISOString(),
+          }).eq('id', paymentId);
+          if (refundUpdateError) {
+            console.error('Stripe accepted an unavailable ticket refund, but the payment record was not updated.', refundUpdateError.message);
+            return NextResponse.json({ error: 'Ticket refund sync failed.' }, { status: 500 });
+          }
+          if (status === 'refunded' && existingPayment.user_id) {
+            const { error: attendeeError } = await admin.from('plan_attendees').delete()
+              .match({ plan_id: existingPayment.plan_id, user_id: existingPayment.user_id });
+            if (attendeeError) {
+              console.error('Could not release a refunded plan ticket.', attendeeError.message);
+              return NextResponse.json({ error: 'Ticket refund sync failed.' }, { status: 500 });
+            }
+          }
+        } catch (refundError) {
+          console.error('Could not refund a paid ticket for an unavailable event.', refundError);
+          const { error: pendingUpdateError } = await admin.from('crm_payments').update({
+            status: 'refund_pending',
+            updated_at: new Date().toISOString(),
+          }).eq('id', paymentId);
+          if (pendingUpdateError) {
+            console.error('Could not mark the unavailable event ticket refund as pending.', pendingUpdateError.message);
+            return NextResponse.json({ error: 'Ticket refund sync failed.' }, { status: 500 });
+          }
+          return NextResponse.json({ error: 'Unavailable event ticket refund is pending.' }, { status: 500 });
+        }
+      }
+    } else if (existingPayment.plan_id && finalPaymentStatus === 'refund_pending') {
+      const paymentIntentId = referenceId(object.payment_intent);
+      if (!paymentIntentId) return NextResponse.json({ error: 'Ticket refund is missing its payment intent.' }, { status: 500 });
+      try {
+        const refund = await stripeRequest<{ status?: string }>(
+          'refunds',
+          new URLSearchParams({ payment_intent: paymentIntentId }),
+          'POST',
+          `crm-payment-refund-${paymentId}`
+        );
+        const status = refund.status === 'succeeded' ? 'refunded' : 'refund_pending';
+        const { error: refundUpdateError } = await admin.from('crm_payments').update({
+          status,
+          refunded_at: status === 'refunded' ? new Date().toISOString() : null,
+          updated_at: new Date().toISOString(),
+        }).eq('id', paymentId);
+        if (refundUpdateError) return NextResponse.json({ error: 'Ticket refund sync failed.' }, { status: 500 });
+        if (status === 'refunded' && existingPayment.user_id && existingPayment.plan_id) {
+          const { error: attendeeError } = await admin.from('plan_attendees').delete()
+            .match({ plan_id: existingPayment.plan_id, user_id: existingPayment.user_id });
+          if (attendeeError) {
+            console.error('Could not release a refunded plan ticket.', attendeeError.message);
+            return NextResponse.json({ error: 'Ticket refund sync failed.' }, { status: 500 });
+          }
+        }
+      } catch (refundError) {
+        console.error('Could not retry a pending event ticket refund.', refundError);
+        return NextResponse.json({ error: 'Ticket refund is still pending.' }, { status: 500 });
+      }
     }
     return NextResponse.json({ received: true });
   }
@@ -143,6 +237,11 @@ export async function POST(request: Request) {
     const refundedAmount = numeric(object.amount_refunded);
     const chargedAmount = numeric(object.amount);
     const fullyRefunded = object.refunded === true || (refundedAmount !== null && chargedAmount !== null && refundedAmount >= chargedAmount);
+    const { data: payment, error: paymentLookupError } = await admin.from('crm_payments')
+      .select('id,plan_id,user_id')
+      .eq('stripe_payment_intent_id', paymentIntentId)
+      .maybeSingle();
+    if (paymentLookupError) return NextResponse.json({ error: 'Refund sync failed.' }, { status: 500 });
     const { error } = await admin.from('crm_payments').update({
       status: fullyRefunded ? 'refunded' : 'partially_refunded',
       refunded_at: new Date().toISOString(),
@@ -151,6 +250,14 @@ export async function POST(request: Request) {
     if (error) {
       console.error('Could not sync payment refund.', error.message);
       return NextResponse.json({ error: 'Refund sync failed.' }, { status: 500 });
+    }
+    if (fullyRefunded && payment?.plan_id && payment.user_id) {
+      const { error: attendeeError } = await admin.from('plan_attendees').delete()
+        .match({ plan_id: payment.plan_id, user_id: payment.user_id });
+      if (attendeeError) {
+        console.error('Could not release a refunded event ticket.', attendeeError.message);
+        return NextResponse.json({ error: 'Refund sync failed.' }, { status: 500 });
+      }
     }
     return NextResponse.json({ received: true });
   }

@@ -109,6 +109,10 @@ type Plan = {
   is_sober_friendly: boolean;
   plan_type: 'micro_meetup' | 'walk_in_buddy';
   accessibility_note: string;
+  host_id: string;
+  moderation_status: 'pending' | 'approved' | 'rejected';
+  ticket_price_pence: number | null;
+  host_cancelled_at: string | null;
   attendee_count?: number;
 };
 
@@ -201,6 +205,7 @@ export default function LanternApp() {
   const [activeTab, setActiveTab] = useState<Tab>('porch');
   const [activeFilter, setActiveFilter] = useState('all');
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [hostedPlans, setHostedPlans] = useState<Plan[]>([]);
   const [joinedIds, setJoinedIds] = useState<string[]>([]);
   const [spaces, setSpaces] = useState<SafeSpace[]>([]);
   const [cohortMessages, setCohortMessages] = useState<ChatMessage[]>([]);
@@ -217,6 +222,12 @@ export default function LanternApp() {
   const [maxSpots, setMaxSpots] = useState(6);
   const [isSoberFriendly, setIsSoberFriendly] = useState(true);
   const [accessibilityNote, setAccessibilityNote] = useState('Step-free access • Beginner friendly');
+  const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
+  const [ticketPricePounds, setTicketPricePounds] = useState('');
+  const [hostPlanMessage, setHostPlanMessage] = useState('');
+  const [hostPlanBusyId, setHostPlanBusyId] = useState<string | null>(null);
+  const [isSubmittingPlan, setIsSubmittingPlan] = useState(false);
+  const [checkoutPlanId, setCheckoutPlanId] = useState<string | null>(null);
 
   const [chatInput, setChatInput] = useState('');
   const [spaceFilter, setSpaceFilter] = useState<string>('All');
@@ -270,10 +281,15 @@ export default function LanternApp() {
     if (!isSupabaseConfigured) return;
 
     const timer = window.setTimeout(() => {
-      if (new URLSearchParams(window.location.search).get('auth') === 'link-expired') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('auth') === 'link-expired') {
         setIsAuthModalOpen(true);
         setAuthError('That email link has expired or was already used. Request a fresh one to continue.');
         window.history.replaceState({}, '', window.location.pathname);
+      } else if (params.get('ticket') === 'success') {
+        setPlanSubmissionMessage('Checkout completed. Your place will appear in My Plans after Stripe confirms the payment; refresh if it takes a moment.');
+      } else if (params.get('ticket') === 'cancelled') {
+        setPlanSubmissionMessage('Ticket checkout was cancelled. No place has been reserved.');
       }
     }, 0);
     return () => window.clearTimeout(timer);
@@ -320,27 +336,28 @@ export default function LanternApp() {
     const loadCityData = async () => {
       setLoadingData(true);
 
-      // Fetch Plans
-      const { data: plansData } = await supabase
-        .from('plans')
-        .select('*')
-        .eq('city_id', currentCity.id)
-        .eq('moderation_status', 'approved')
-        .order('created_at', { ascending: false });
+      const [plansResult, countsResult, attendeesResult, hostedResult] = await Promise.all([
+        supabase.from('plans').select('*').eq('city_id', currentCity.id)
+          .eq('moderation_status', 'approved').is('host_cancelled_at', null)
+          .order('created_at', { ascending: false }),
+        supabase.from('plan_attendee_counts').select('plan_id,attendee_count'),
+        supabase.from('plan_attendees').select('plan_id,user_id'),
+        user
+          ? supabase.from('plans').select('*').eq('host_id', user.id).order('created_at', { ascending: false })
+          : Promise.resolve({ data: [], error: null }),
+      ]);
 
-      // Fetch Attendee Counts
-      const { data: attendeesData } = await supabase.from('plan_attendees').select('plan_id, user_id');
-
-      if (plansData) {
-        const enriched = plansData.map((p) => {
-          const count = attendeesData?.filter((a) => a.plan_id === p.id).length ?? 0;
-          return { ...p, attendee_count: Math.max(1, count) };
+      if (plansResult.data) {
+        const enriched = plansResult.data.map((p) => {
+          const count = countsResult.data?.find((a) => a.plan_id === p.id)?.attendee_count ?? 0;
+          return { ...p, attendee_count: count + 1 };
         });
         setPlans(enriched);
       }
 
-      if (user && attendeesData) {
-        setJoinedIds(attendeesData.filter((a) => a.user_id === user.id).map((a) => a.plan_id));
+      if (user && attendeesResult.data) {
+        setJoinedIds(attendeesResult.data.filter((a) => a.user_id === user.id).map((a) => a.plan_id));
+        setJoinedIds([]);
       }
 
       // Fetch Safe Spaces
@@ -549,13 +566,41 @@ export default function LanternApp() {
       setIsSupporterPromptOpen(true);
       return;
     }
+    setEditingPlanId(null);
+    setPlanType('micro_meetup');
+    setTitle('');
+    setExactSpot(presetExactSpot ?? '');
+    setStartsAtLabel('Tomorrow, 6:00 PM');
+    setMaxSpots(6);
+    setIsSoberFriendly(true);
+    setAccessibilityNote('Step-free access • Beginner friendly');
+    setTicketPricePounds('');
+    setHostPlanMessage('');
     setPlanSubmissionMessage('');
     setNeighborhood(presetNeighborhood || currentCity.neighborhoods[0]);
-    if (presetExactSpot) setExactSpot(presetExactSpot);
     setIsHostModalOpen(true);
   };
 
-  const handleCreatePlan = async (e: React.FormEvent) => {
+  const openHostedPlanForEdit = (plan: Plan) => {
+    if (!isSupporter) {
+      setIsSupporterPromptOpen(true);
+      return;
+    }
+    setEditingPlanId(plan.id);
+    setPlanType(plan.plan_type);
+    setTitle(plan.title);
+    setNeighborhood(plan.neighborhood);
+    setExactSpot(plan.exact_meeting_spot);
+    setStartsAtLabel(plan.starts_at_label);
+    setMaxSpots(plan.max_spots);
+    setIsSoberFriendly(plan.is_sober_friendly);
+    setAccessibilityNote(plan.accessibility_note);
+    setTicketPricePounds(plan.ticket_price_pence ? (plan.ticket_price_pence / 100).toFixed(2) : '');
+    setHostPlanMessage('');
+    setIsHostModalOpen(true);
+  };
+
+  const handlePlanSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
       setIsHostModalOpen(false);
@@ -569,35 +614,56 @@ export default function LanternApp() {
     }
     if (!title.trim() || !exactSpot.trim()) return;
 
-    const hostName = user.user_metadata?.display_name || user.email?.split('@')[0] || 'Member';
-    const hostPronouns = user.user_metadata?.pronouns || 'they/them';
+    const pounds = ticketPricePounds.trim() ? Number(ticketPricePounds) : 0;
+    const pence = Math.round(pounds * 100);
+    if (!Number.isFinite(pounds) || pounds < 0 || Math.abs(pounds * 100 - pence) > 1e-8 || (pence > 0 && pence < 30) || pence > 1_000_000) {
+      setHostPlanMessage('Set a ticket price between £0.30 and £10,000, with no more than two decimal places.');
+      return;
 
-    const { error } = await supabase
-      .from('plans')
-      .insert({
-        city_id: currentCity.id,
-        host_id: user.id,
-        host_name: hostName,
-        host_pronouns: hostPronouns,
-        plan_type: planType,
-        title: title.trim(),
-        neighborhood: neighborhood || currentCity.neighborhoods[0],
-        exact_meeting_spot: exactSpot.trim(),
-        starts_at_label: startsAtLabel.trim() || 'This Week',
-        max_spots: maxSpots,
-        is_sober_friendly: isSoberFriendly,
-        accessibility_note: accessibilityNote.trim() || 'Welcoming & low-pressure',
-        moderation_status: 'pending',
+  const cancelHostedPlan = async (plan: Plan) => {
+    if (!window.confirm(`Cancel “${plan.title}”? It will be removed from discovery. Paid tickets will be refunded automatically where possible.`)) return;
+    setHostPlanBusyId(plan.id);
+      const response = await fetch('/api/community/plans', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'cancel', id: plan.id }),
       });
+      const result = await response.json() as { error?: string; refundsNeedAttention?: boolean };
+      if (!response.ok) throw new Error(result.error ?? 'Could not cancel this plan.');
+      const now = new Date().toISOString();
+      setHostedPlans((previous) => previous.map((item) => item.id === plan.id
+        ? { ...item, host_cancelled_at: item.host_cancelled_at ?? now, moderation_status: 'pending' }
+        : item));
+      setPlans((previous) => previous.filter((item) => item.id !== plan.id));
+      setHostPlanMessage(result.refundsNeedAttention
+        ? 'The plan is cancelled and hidden. Some ticket refunds need staff follow-up; please contact the Lantern team.'
+        : 'The plan is cancelled and hidden. Any active paid ticket checkouts were stopped and paid tickets refunded.');
+    } catch (error) {
+      setHostPlanMessage(error instanceof Error ? error.message : 'Could not cancel this plan. Please try again.');
+    } finally {
+      setHostPlanBusyId(null);
+    }
+  };
 
-    if (!error) {
-      setTitle('');
-      setExactSpot('');
-      setIsHostModalOpen(false);
-      setActiveTab('porch');
-      setPlanSubmissionMessage('Your plan has been sent to the Lantern team for review. It will appear in the community after approval.');
-    } else if (error) {
-      alert(error.message);
+  const handleTicketCheckout = async (planId: string) => {
+    if (!user) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+    setCheckoutPlanId(planId);
+    setPlanSubmissionMessage('');
+    try {
+      const response = await fetch('/api/plans/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ planId }),
+      });
+      const result = await response.json() as { error?: string; url?: string };
+      if (!response.ok || !result.url) throw new Error(result.error ?? 'Could not open ticket checkout.');
+      window.location.assign(result.url);
+    } catch (error) {
+      setPlanSubmissionMessage(error instanceof Error ? error.message : 'Ticket checkout is unavailable right now.');
+      setCheckoutPlanId(null);
     }
   };
 
@@ -777,6 +843,7 @@ export default function LanternApp() {
             <div className="space-y-4 mt-2">
               {filteredPlans.map((plan) => {
                 const isJoined = joinedIds.includes(plan.id);
+                const isPaidEventHost = Boolean(plan.ticket_price_pence && user?.id === plan.host_id);
                 return (
                   <article
                     key={plan.id}
@@ -793,6 +860,9 @@ export default function LanternApp() {
                           Sober-Friendly
                         </span>
                       )}
+                      <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F59E0B]/20 text-[#183A1D]">
+                        {plan.ticket_price_pence ? `£${(plan.ticket_price_pence / 100).toFixed(2)} ticket` : 'Free'}
+                      </span>
                     </div>
 
                     <div>
@@ -829,14 +899,15 @@ export default function LanternApp() {
                         </span>
                       </div>
                       <button
-                        onClick={() => toggleJoin(plan.id)}
-                        className={`px-4 py-2 rounded-full text-xs font-semibold transition ${
+                        onClick={() => plan.ticket_price_pence ? void handleTicketCheckout(plan.id) : void toggleJoin(plan.id)}
+                        disabled={isPaidEventHost || checkoutPlanId === plan.id || (!isJoined && (plan.attendee_count ?? 0) >= plan.max_spots)}
+                        className={`px-4 py-2 rounded-full text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
                           isJoined
                             ? 'bg-[#183A1D] text-[#F59E0B]'
                             : 'bg-[#2A721D] hover:bg-[#183A1D] text-white'
                         }`}
                       >
-                        {isJoined ? 'Spot Reserved ✓' : 'Grab a Spot'}
+                        {isJoined ? 'Spot Reserved ✓' : isPaidEventHost ? 'You’re hosting' : checkoutPlanId === plan.id ? 'Opening checkout…' : (plan.attendee_count ?? 0) >= plan.max_spots ? 'Full' : plan.ticket_price_pence ? 'Buy ticket' : 'Grab a Spot'}
                       </button>
                     </div>
                   </article>
@@ -1128,6 +1199,51 @@ export default function LanternApp() {
               ))
             )}
           </section>
+
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-[#183A1D]/80">Hosted plans ({hostedPlans.length})</h3>
+                <p className="text-[11px] text-[#183A1D]/60">Edits go back to staff for approval.</p>
+              </div>
+              {user && isSupporter && (
+                <button onClick={() => openHostModalWithDefaults()} className="rounded-full bg-[#2A721D] px-3 py-2 text-[11px] font-semibold text-white hover:bg-[#183A1D]">
+                  + New plan
+                </button>
+              )}
+            </div>
+            {hostPlanMessage && <p role="status" className="rounded-xl bg-[#E8F0DB] p-3 text-xs text-[#183A1D]">{hostPlanMessage}</p>}
+            {!user ? (
+              <p className="rounded-xl bg-white p-4 text-xs text-[#183A1D]/70">Sign in to manage plans you host.</p>
+            ) : hostedPlans.length === 0 ? (
+              <p className="rounded-xl bg-white p-4 text-xs text-[#183A1D]/70">You have not hosted any plans yet.</p>
+            ) : hostedPlans.map((plan) => (
+              <article key={plan.id} className="space-y-2 rounded-2xl border border-[#183A1D]/12 bg-white p-4 shadow-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h4 className="font-serif font-semibold text-base">{plan.title}</h4>
+                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                    plan.host_cancelled_at ? 'bg-[#984b3c]/10 text-[#984b3c]' :
+                    plan.moderation_status === 'approved' ? 'bg-[#E8F0DB] text-[#2A721D]' : 'bg-[#F59E0B]/20 text-[#183A1D]'
+                  }`}>
+                    {plan.host_cancelled_at ? 'Cancelled' : plan.moderation_status === 'approved' ? 'Live' : `Review: ${plan.moderation_status}`}
+                  </span>
+                </div>
+                <p className="text-xs text-[#183A1D]/70">
+                  {plan.ticket_price_pence ? `Paid • £${(plan.ticket_price_pence / 100).toFixed(2)} per ticket` : 'Free event'}
+                </p>
+                {!plan.host_cancelled_at && (
+                  <div className="flex gap-2 pt-1">
+                      onClick={() => openHostedPlanForEdit(plan)}
+                      className="rounded-full border border-[#183A1D]/20 px-3 py-1.5 text-[11px] font-semibold text-[#2A721D] disabled:opacity-50"
+                      Edit
+                      onClick={() => void cancelHostedPlan(plan)}
+                      className="rounded-full border border-[#984b3c]/30 px-3 py-1.5 text-[11px] font-semibold text-[#984b3c] disabled:opacity-50"
+                      {hostPlanBusyId === plan.id ? 'Cancelling…' : 'Cancel plan'}
+                )}
+              </article>
+            ))}
+          </section>
         </main>
       )}
 
@@ -1193,7 +1309,6 @@ export default function LanternApp() {
               <div className="flex items-center gap-2">
                 <Flame className="w-5 h-5 text-[#F59E0B] fill-[#F59E0B]" />
                 <h3 className="text-lg font-serif font-bold text-[#183A1D]">
-                  Host in {currentCity.name}
                 </h3>
               </div>
               <button
@@ -1204,7 +1319,7 @@ export default function LanternApp() {
               </button>
             </div>
 
-            <form onSubmit={handleCreatePlan} className="space-y-3.5 text-xs">
+            <form onSubmit={handlePlanSubmit} className="space-y-3.5 text-xs">
               <div>
                 <label className="block font-semibold text-[#183A1D] mb-1.5">
                   What kind of plan is this?
@@ -1331,11 +1446,33 @@ export default function LanternApp() {
                 />
               </div>
 
+              <div>
+                <label htmlFor="plan-ticket-price" className="block font-semibold text-[#183A1D] mb-1">
+                  Ticket price in GBP (leave blank for a free event)
+                </label>
+                <input
+                  id="plan-ticket-price"
+                  type="number"
+                  min="0.30"
+                  max="10000"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={ticketPricePounds}
+                  onChange={(e) => setTicketPricePounds(e.target.value)}
+                  placeholder="e.g. 8.50"
+                  className="w-full rounded-xl border border-[#183A1D]/20 px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2A721D]"
+                />
+                <p className="mt-1 text-[11px] leading-relaxed text-[#183A1D]/65">
+                  Paid events are hidden until staff approve them. Guests pay securely through Stripe Checkout.
+                </p>
+              </div>
+              {hostPlanMessage && <p role="alert" className="rounded-xl bg-[#984b3c]/10 p-3 text-xs text-[#984b3c]">{hostPlanMessage}</p>}
               <button
                 type="submit"
-                className="w-full bg-[#2A721D] hover:bg-[#183A1D] text-white font-semibold py-3 rounded-full shadow-sm transition text-sm"
+                disabled={isSubmittingPlan}
+                className="w-full bg-[#2A721D] hover:bg-[#183A1D] text-white font-semibold py-3 rounded-full shadow-sm transition text-sm disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Publish Plan to The Porch
+                {isSubmittingPlan ? 'Saving…' : editingPlanId ? 'Save changes for review' : 'Submit plan for approval'}
               </button>
             </form>
           </div>

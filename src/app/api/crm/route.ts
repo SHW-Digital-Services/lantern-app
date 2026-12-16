@@ -299,12 +299,17 @@ export async function POST(request: Request) {
     if (!process.env.STRIPE_SECRET_KEY) return jsonError('Stripe billing is not configured.', 503);
     const { data: payment, error: paymentError } = await service.from('crm_payments').select('*').eq('id', String(body.paymentId)).maybeSingle();
     if (paymentError) return jsonError('Could not load this payment.', 500);
-    if (!payment || payment.status !== 'paid' || !payment.stripe_payment_intent_id) return jsonError('Only paid payments can be refunded.', 409);
+    if (!payment || !['paid', 'refund_pending', 'partially_refunded'].includes(payment.status) || !payment.stripe_payment_intent_id) return jsonError('Only paid or pending-refund payments can be refunded.', 409);
     try {
       const refund = await stripeRequest<{ id: string; status?: string }>('refunds', new URLSearchParams({ payment_intent: payment.stripe_payment_intent_id }), 'POST', `crm-payment-refund-${payment.id}`);
       const status = refund.status === 'succeeded' ? 'refunded' : 'refund_pending';
       const { error } = await service.from('crm_payments').update({ status, refunded_at: status === 'refunded' ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq('id', payment.id);
       if (error) return jsonError('Stripe accepted the refund, but Lantern could not update the payment record. The webhook will retry the sync.', 502);
+      if (status === 'refunded' && payment.plan_id && payment.user_id) {
+        const { error: attendeeError } = await service.from('plan_attendees').delete()
+          .match({ plan_id: payment.plan_id, user_id: payment.user_id });
+        if (attendeeError) return jsonError('The refund succeeded, but Lantern could not release the event ticket. The webhook will retry the sync.', 502);
+      }
       await audit(service, user, 'payment.refunded', 'payment', payment.id, { stripeRefundId: refund.id, amount: payment.amount_total, currency: payment.currency });
       return Response.json({ ok: true, status });
     } catch (error) {
@@ -473,6 +478,24 @@ export async function POST(request: Request) {
   if (action === 'moderate-plan' || action === 'moderate-venue') {
     if (!validText(body.id, 80) || !['approved', 'rejected', 'pending'].includes(String(body.status))) return jsonError('Choose a valid moderation decision.', 400);
     const table = action === 'moderate-plan' ? 'plans' : 'safe_spaces';
+    if (action === 'moderate-plan') {
+      const { data: plan, error: planError } = await service.from('plans')
+        .select('host_cancelled_at')
+        .eq('id', String(body.id))
+        .maybeSingle();
+      if (planError) return jsonError('Could not verify this plan before changing its status.', 500);
+      if (!plan) return jsonError('Plan not found.', 404);
+      if (body.status === 'approved' && plan.host_cancelled_at) return jsonError('A plan cancelled by its host cannot be approved.', 409);
+      if (body.status !== 'approved' && !plan.host_cancelled_at) {
+        const { data: payments, error: paymentError } = await service.from('crm_payments')
+          .select('id')
+          .eq('plan_id', String(body.id))
+          .in('status', ['pending', 'paid', 'refund_pending', 'partially_refunded'])
+          .limit(1);
+        if (paymentError) return jsonError('Could not check the plan’s ticket payments.', 500);
+        if (payments?.length) return jsonError('Refund or cancel this plan’s active ticket payments before unpublishing it.', 409);
+      }
+    }
     const { data, error } = await service.from(table).update({ moderation_status: body.status, moderation_note: typeof body.note === 'string' ? body.note.slice(0, 1000) : null, moderated_by: user.id, moderated_at: new Date().toISOString() }).eq('id', body.id).select().single();
     if (error) return jsonError('Could not update moderation status.', 400);
     await audit(service, user, `${table}.moderated`, table === 'plans' ? 'plan' : 'venue', String(body.id), { status: body.status });
