@@ -438,6 +438,7 @@ export async function POST(request: Request) {
       customer_id: typeof body.customerId === 'string' && body.customerId ? body.customerId : null,
       contact_id: typeof body.contactId === 'string' && body.contactId ? body.contactId : null,
       attachment_urls: Array.isArray(body.attachmentUrls) ? body.attachmentUrls.filter((url): url is string => typeof url === 'string' && /^https:\/\//i.test(url)).slice(0, 10) : [],
+      ...(typeof body.description === 'string' ? { description: body.description.slice(0, 4000) } : {}),
     };
     const result = typeof body.id === 'string'
       ? await service.from('crm_tickets').update({ ...payload, updated_at: new Date().toISOString(), ...(body.escalate ? { escalated_at: new Date().toISOString() } : {}) }).eq('id', body.id).select().single()

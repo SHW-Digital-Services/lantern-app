@@ -35,6 +35,45 @@ function getServiceClient() {
   return createClient(url, key, { auth: { persistSession: false } });
 }
 
+async function getPlanHostingAccess(service: NonNullable<ReturnType<typeof getServiceClient>>, userId: string, email?: string) {
+  const [{ data: membership, error: membershipError }, { data: staff, error: staffError }] = await Promise.all([
+    service.from('supporter_memberships').select('status,current_period_end').eq('user_id', userId).maybeSingle(),
+    service.from('crm_staff').select('role').eq('user_id', userId).maybeSingle(),
+  ]);
+  if (membershipError || staffError) {
+    console.error('Could not verify premium plan hosting access.', membershipError?.message ?? staffError?.message);
+    return { allowed: false, error: true };
+  }
+
+  const isSupporter = Boolean(
+    membership &&
+    ['active', 'trialing'].includes(membership.status) &&
+    new Date(membership.current_period_end) > new Date()
+  );
+  const bootstrapAdmins = (process.env.LANTERN_CRM_ADMIN_EMAILS ?? '')
+    .split(',')
+    .map((adminEmail) => adminEmail.trim().toLowerCase())
+    .filter(Boolean);
+  const isStaffOrAdmin = ['admin', 'staff'].includes(staff?.role ?? '') ||
+    Boolean(email && bootstrapAdmins.includes(email.toLowerCase()));
+  return { allowed: isSupporter || isStaffOrAdmin, error: false };
+}
+
+export async function GET() {
+  const authClient = await createSupabaseServerClient();
+  if (!authClient) return jsonError('Lantern is not configured.', 503);
+  const { data: { user } } = await authClient.auth.getUser();
+  if (!user) return jsonError('Sign in to check plan access.', 401);
+
+  const service = getServiceClient();
+  if (!service) return jsonError('Plan management is not configured.', 503);
+  const access = await getPlanHostingAccess(service, user.id, user.email);
+  if (access.error) return jsonError('Could not verify premium plan access.', 500);
+  return NextResponse.json({ canHostPremiumPlans: access.allowed }, {
+    headers: { 'Cache-Control': 'no-store' },
+  });
+}
+
 export async function POST(request: Request) {
   const origin = request.headers.get('origin');
   if (origin && origin !== new URL(request.url).origin) return jsonError('Cross-site request rejected.', 403);
@@ -53,6 +92,53 @@ export async function POST(request: Request) {
   } catch {
     return jsonError('Invalid request body.', 400);
   }
+
+  if (body.action === 'create') {
+    if (!validText(body.title, 160) || !validText(body.cityId, 40) ||
+        !CITY_IDS.has(String(body.cityId)) ||
+        !['micro_meetup', 'walk_in_buddy'].includes(String(body.planType)) ||
+        !validText(body.neighborhood, 160) || !validText(body.exactSpot, 300) ||
+        !validText(body.startsAtLabel, 120) ||
+        !Number.isInteger(body.maxSpots) || Number(body.maxSpots) < 2 || Number(body.maxSpots) > 8 ||
+        typeof body.isSoberFriendly !== 'boolean' ||
+        typeof body.accessibilityNote !== 'string' || body.accessibilityNote.length > 300 ||
+        !(body.ticketPricePence === null ||
+          (Number.isInteger(body.ticketPricePence) && Number(body.ticketPricePence) >= 30 && Number(body.ticketPricePence) <= 1_000_000))) {
+      return jsonError('Check the plan details and try again.', 400);
+    }
+
+    const isFreeBuddyRequest = body.planType === 'walk_in_buddy' && body.ticketPricePence === null;
+    if (!isFreeBuddyRequest) {
+      const access = await getPlanHostingAccess(service, user.id, user.email);
+      if (access.error) return jsonError('Could not verify premium plan access.', 500);
+      if (!access.allowed) {
+        return jsonError('An active Supporter membership or CRM staff/admin access is required to host this plan.', 403);
+      }
+    }
+
+    const { data: plan, error } = await service.from('plans').insert({
+      city_id: String(body.cityId),
+      host_id: user.id,
+      host_name: user.user_metadata?.display_name || user.email?.split('@')[0] || 'Member',
+      host_pronouns: user.user_metadata?.pronouns || 'they/them',
+      plan_type: body.planType,
+      title: String(body.title).trim(),
+      neighborhood: String(body.neighborhood).trim(),
+      exact_meeting_spot: String(body.exactSpot).trim(),
+      starts_at_label: String(body.startsAtLabel).trim(),
+      max_spots: Number(body.maxSpots),
+      is_sober_friendly: body.isSoberFriendly,
+      accessibility_note: String(body.accessibilityNote).trim(),
+      ticket_price_pence: body.ticketPricePence,
+      moderation_status: 'pending',
+    }).select().single();
+    if (error) {
+      console.error('Could not submit a plan for review.', error.message);
+      return jsonError('Could not submit this plan for review.', 500);
+    }
+    return NextResponse.json({ plan });
+  }
+
   if (typeof body.id !== 'string') return jsonError('Choose a plan to manage.', 400);
 
   const { data: plan, error: planError } = await service.from('plans')
@@ -179,23 +265,21 @@ export async function POST(request: Request) {
     return jsonError('Check the plan details and try again.', 400);
   }
 
-  const { data: membership, error: membershipError } = await service.from('supporter_memberships')
-    .select('status,current_period_end')
-    .eq('user_id', user.id)
-    .maybeSingle();
-  if (membershipError) return jsonError('Could not verify your Supporter membership.', 500);
-  const hasActiveSupporter = Boolean(
-    membership &&
-    ['active', 'trialing'].includes(membership.status) &&
-    new Date(membership.current_period_end) > new Date()
-  );
-  if (!hasActiveSupporter && (
+  const isFreeBuddyEdit = plan.plan_type === 'walk_in_buddy' &&
+    plan.ticket_price_pence === null &&
+    body.planType === 'walk_in_buddy' &&
+    body.ticketPricePence === null;
+  const access = isFreeBuddyEdit
+    ? { allowed: false, error: false }
+    : await getPlanHostingAccess(service, user.id, user.email);
+  if (access.error) return jsonError('Could not verify premium plan access.', 500);
+  if (!access.allowed && !isFreeBuddyEdit && (
     plan.plan_type !== 'walk_in_buddy' ||
     plan.ticket_price_pence !== null ||
     body.planType !== 'walk_in_buddy' ||
     body.ticketPricePence !== null
   )) {
-    return jsonError('An active Supporter membership is required to edit hosted plans.', 403);
+    return jsonError('An active Supporter membership or CRM staff/admin access is required to edit hosted plans.', 403);
   }
   if (plan.host_cancelled_at) return jsonError('Cancelled plans cannot be edited.', 409);
 

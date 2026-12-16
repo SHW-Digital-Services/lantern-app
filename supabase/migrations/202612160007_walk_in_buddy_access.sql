@@ -1,5 +1,6 @@
 drop policy if exists "Members can submit plans" on public.plans;
 drop policy if exists "Supporters can submit plans" on public.plans;
+drop policy if exists "Members can submit free buddy requests or supporter plans" on public.plans;
 create policy "Members can submit free buddy requests or supporter plans"
   on public.plans for insert to authenticated
   with check (

@@ -22,6 +22,7 @@ import {
   LogIn,
   LogOut,
   CalendarDays,
+  Star,
 } from 'lucide-react';
 
 type Tab = 'porch' | 'newcomers' | 'spaces' | 'my-plans';
@@ -115,6 +116,8 @@ type Plan = {
   host_cancelled_at: string | null;
   attendee_count?: number;
 };
+
+type VibeCheckPlan = Pick<Plan, 'id' | 'title' | 'city_id' | 'starts_at_label'>;
 
 type SafeSpace = {
   id: string;
@@ -233,8 +236,18 @@ export default function LanternApp() {
   const [chatInput, setChatInput] = useState('');
   const [spaceFilter, setSpaceFilter] = useState<string>('All');
   const [vouchedIds, setVouchedIds] = useState<string[]>([]);
+  const [vibeCheckPath, setVibeCheckPath] = useState<'rating' | 'report' | null>(null);
   const [vibeCheckDone, setVibeCheckDone] = useState(false);
+  const [vibeCheckPlans, setVibeCheckPlans] = useState<VibeCheckPlan[]>([]);
+  const [vibeCheckPlanId, setVibeCheckPlanId] = useState('');
+  const [vibeCheckRating, setVibeCheckRating] = useState(0);
+  const [vibeCheckDetails, setVibeCheckDetails] = useState('');
+  const [vibeCheckMessage, setVibeCheckMessage] = useState('');
+  const [vibeCheckError, setVibeCheckError] = useState('');
+  const [isLoadingVibeCheckPlans, setIsLoadingVibeCheckPlans] = useState(false);
+  const [isSubmittingVibeCheck, setIsSubmittingVibeCheck] = useState(false);
   const [isSupporter, setIsSupporter] = useState(false);
+  const [canHostPremiumPlans, setCanHostPremiumPlans] = useState(false);
   const [savedDiscoveryPreferences, setSavedDiscoveryPreferences] = useState<SavedDiscoveryPreferences>({ soberFriendly: false, walkInBuddy: false, stepFree: false });
   const [calendarMessage, setCalendarMessage] = useState('');
   const [planSubmissionMessage, setPlanSubmissionMessage] = useState('');
@@ -261,6 +274,7 @@ export default function LanternApp() {
   useEffect(() => {
     if (!user) {
       setIsSupporter(false);
+      setCanHostPremiumPlans(false);
       setSavedDiscoveryPreferences({ soberFriendly: false, walkInBuddy: false, stepFree: false });
       return;
     }
@@ -273,6 +287,17 @@ export default function LanternApp() {
       if (!alive) return;
       const supporter = Boolean(membership && ['active', 'trialing'].includes(membership.status) && new Date(membership.current_period_end) > new Date());
       setIsSupporter(supporter);
+      let serverCanHostPremiumPlans = false;
+      try {
+        const response = await fetch('/api/community/plans', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Could not verify CRM plan-hosting access.');
+        const result = await response.json() as { canHostPremiumPlans?: boolean };
+        serverCanHostPremiumPlans = result.canHostPremiumPlans === true;
+      } catch (error) {
+        console.error('Could not verify CRM plan-hosting access.', error);
+      }
+      if (!alive) return;
+      setCanHostPremiumPlans(supporter || serverCanHostPremiumPlans);
       if (supporter && saved?.preferences) setSavedDiscoveryPreferences(saved.preferences as SavedDiscoveryPreferences);
     })();
     return () => { alive = false; };
@@ -586,7 +611,7 @@ export default function LanternApp() {
       setIsAuthModalOpen(true);
       return;
     }
-    if (!isSupporter && requestedPlanType !== 'walk_in_buddy') {
+    if (!canHostPremiumPlans && requestedPlanType !== 'walk_in_buddy') {
       setIsSupporterPromptOpen(true);
       return;
     }
@@ -607,7 +632,7 @@ export default function LanternApp() {
   };
 
   const openHostedPlanForEdit = (plan: Plan) => {
-    if (!isSupporter && (plan.plan_type !== 'walk_in_buddy' || plan.ticket_price_pence !== null)) {
+    if (!canHostPremiumPlans && (plan.plan_type !== 'walk_in_buddy' || plan.ticket_price_pence !== null)) {
       setIsSupporterPromptOpen(true);
       return;
     }
@@ -641,7 +666,7 @@ export default function LanternApp() {
       setHostPlanMessage('Set a ticket price between £0.30 and £10,000, with no more than two decimal places.');
       return;
     }
-    if (!isSupporter && (planType !== 'walk_in_buddy' || pence > 0)) {
+    if (!canHostPremiumPlans && (planType !== 'walk_in_buddy' || pence > 0)) {
       setIsHostModalOpen(false);
       setIsSupporterPromptOpen(true);
       return;
@@ -675,25 +700,26 @@ export default function LanternApp() {
         setHostedPlans((previous) => previous.map((plan) => plan.id === updatedPlan.id ? updatedPlan : plan));
         setHostPlanMessage('Your edits have been sent to staff for approval. The plan will stay hidden until it is approved again.');
       } else {
-        const hostName = user.user_metadata?.display_name || user.email?.split('@')[0] || 'Member';
-        const hostPronouns = user.user_metadata?.pronouns || 'they/them';
-        const { data: createdPlan, error } = await supabase.from('plans').insert({
-          city_id: planCityId ?? currentCity.id,
-          host_id: user.id,
-          host_name: hostName,
-          host_pronouns: hostPronouns,
-          plan_type: planType,
-          title: title.trim(),
-          neighborhood: neighborhood || currentCity.neighborhoods[0],
-          exact_meeting_spot: exactSpot.trim(),
-          starts_at_label: startsAtLabel.trim() || 'This Week',
-          max_spots: maxSpots,
-          is_sober_friendly: isSoberFriendly,
-          accessibility_note: accessibilityNote.trim() || 'Welcoming & low-pressure',
-          ticket_price_pence: pence > 0 ? pence : null,
-          moderation_status: 'pending',
-        }).select().single();
-        if (error || !createdPlan) throw new Error(error?.message ?? 'The plan was not returned after saving.');
+        const response = await fetch('/api/community/plans', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'create',
+            title: title.trim(),
+            cityId: planCityId ?? currentCity.id,
+            planType,
+            neighborhood: neighborhood || currentCity.neighborhoods[0],
+            exactSpot: exactSpot.trim(),
+            startsAtLabel: startsAtLabel.trim() || 'This Week',
+            maxSpots,
+            isSoberFriendly,
+            accessibilityNote: accessibilityNote.trim() || 'Welcoming & low-pressure',
+            ticketPricePence: pence > 0 ? pence : null,
+          }),
+        });
+        const result = await response.json() as { error?: string; plan?: Plan };
+        if (!response.ok || !result.plan) throw new Error(result.error ?? 'Could not submit this plan.');
+        const createdPlan = result.plan;
         setHostedPlans((previous) => [createdPlan, ...previous]);
         setHostPlanMessage('');
         setPlanSubmissionMessage('Your plan has been sent to the Lantern team for review. It will appear in the community after approval.');
@@ -834,6 +860,85 @@ export default function LanternApp() {
   };
 
   const myJoinedPlans = plans.filter((p) => joinedIds.includes(p.id));
+
+  const startVibeCheck = async (path: 'rating' | 'report') => {
+    if (!user) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+
+    setVibeCheckPath(null);
+    setVibeCheckDone(false);
+    setVibeCheckMessage('');
+    setVibeCheckError('');
+    setIsLoadingVibeCheckPlans(true);
+    try {
+      const response = await fetch('/api/community/vibe-check', { cache: 'no-store' });
+      const result = await response.json() as { plans?: VibeCheckPlan[]; error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Could not load your meetups.');
+      const availablePlans = result.plans ?? [];
+      setVibeCheckPlans(availablePlans);
+      if (availablePlans.length === 0) {
+        setVibeCheckMessage('No meetups are available to rate or report yet. Join or host a meetup first.');
+        return;
+      }
+      setVibeCheckPlanId(availablePlans[0].id);
+      setVibeCheckRating(0);
+      setVibeCheckDetails('');
+      setVibeCheckPath(path);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not load your meetups.';
+      setVibeCheckError(message);
+      console.error('Could not load meetups for the Vibe Check.', error);
+    } finally {
+      setIsLoadingVibeCheckPlans(false);
+    }
+  };
+
+  const submitVibeCheck = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!user) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+    if (!vibeCheckPath || !vibeCheckPlanId) return;
+    if (vibeCheckPath === 'rating' && (vibeCheckRating < 1 || vibeCheckRating > 5)) {
+      setVibeCheckError('Choose a star rating from 1 to 5.');
+      return;
+    }
+    if (vibeCheckPath === 'report' && !vibeCheckDetails.trim()) {
+      setVibeCheckError('Describe what happened so Lantern staff can follow up.');
+      return;
+    }
+
+    setIsSubmittingVibeCheck(true);
+    setVibeCheckError('');
+    setVibeCheckMessage('');
+    try {
+      const response = await fetch('/api/community/vibe-check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: vibeCheckPath,
+          planId: vibeCheckPlanId,
+          ...(vibeCheckPath === 'rating' ? { rating: vibeCheckRating } : { details: vibeCheckDetails.trim() }),
+        }),
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Could not submit your Vibe Check.');
+      setVibeCheckDone(true);
+      setVibeCheckPath(null);
+      setVibeCheckMessage(vibeCheckPath === 'report'
+        ? 'Your report has been sent to Lantern staff and added to the CRM support inbox.'
+        : 'Thanks for sharing your rating. Your feedback helps Lantern improve.');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not submit your Vibe Check.';
+      setVibeCheckError(message);
+      console.error('Could not submit the Vibe Check.', error);
+    } finally {
+      setIsSubmittingVibeCheck(false);
+    }
+  };
 
   const filteredSpaces = spaces.filter((space) => {
     if (spaceFilter === 'All') return true;
@@ -1212,26 +1317,128 @@ export default function LanternApp() {
             <h3 className="text-base font-serif font-semibold text-[#183A1D]">
               How was your last Lantern meetup?
             </h3>
-            {!vibeCheckDone ? (
+            {vibeCheckDone ? (
+              <div role="status" className="space-y-3 rounded-xl bg-[#E8F0DB] p-3 text-xs text-[#2A721D]">
+                <p className="font-medium">{vibeCheckMessage}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVibeCheckDone(false);
+                    setVibeCheckMessage('');
+                  }}
+                  className="font-semibold underline"
+                >
+                  Start another check
+                </button>
+              </div>
+            ) : !vibeCheckPath ? (
               <div className="flex gap-2 pt-1">
                 <button
-                  onClick={() => setVibeCheckDone(true)}
+                  type="button"
+                  onClick={() => void startVibeCheck('rating')}
+                  disabled={isLoadingVibeCheckPlans}
                   className="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#2A721D] text-white text-xs font-semibold py-2.5 rounded-full hover:bg-[#183A1D] transition"
                 >
-                  <CheckCircle2 className="w-4 h-4" /> Felt Safe &amp; Welcome
+                  <CheckCircle2 className="w-4 h-4" />
+                  {isLoadingVibeCheckPlans ? 'Loading…' : 'Felt Safe & Welcome'}
                 </button>
                 <button
-                  onClick={() => setVibeCheckDone(true)}
-                  className="px-3.5 py-2.5 rounded-full border border-[#183A1D]/20 text-xs font-medium text-[#183A1D]/75 hover:bg-[#E8F0DB]/50"
+                  type="button"
+                  onClick={() => void startVibeCheck('report')}
+                  disabled={isLoadingVibeCheckPlans}
+                  className="px-3.5 py-2.5 rounded-full border border-[#183A1D]/20 text-xs font-medium text-[#183A1D]/75 hover:bg-[#E8F0DB]/50 disabled:opacity-60"
                 >
-                  Report Issue
+                  {isLoadingVibeCheckPlans ? 'Loading…' : 'Report Issue'}
                 </button>
               </div>
             ) : (
-              <p className="text-xs text-[#2A721D] font-medium bg-[#E8F0DB] p-2.5 rounded-xl">
-                Thanks for checking in! Your feedback keeps Lantern safe for everyone.
-              </p>
+              <form onSubmit={submitVibeCheck} className="space-y-3 rounded-xl bg-[#F7FAF2] p-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#608D1C]">
+                  Step 2 of 2 · {vibeCheckPath === 'rating' ? 'Rate the meetup' : 'Report an issue'}
+                </p>
+                <label htmlFor="vibe-check-meetup" className="block text-xs font-semibold text-[#183A1D]">
+                  Which meetup?
+                </label>
+                <select
+                  id="vibe-check-meetup"
+                  required
+                  value={vibeCheckPlanId}
+                  onChange={(event) => setVibeCheckPlanId(event.target.value)}
+                  className="w-full rounded-xl border border-[#183A1D]/20 bg-white px-3 py-2.5 text-xs focus:outline-none focus:border-[#2A721D]"
+                >
+                  {vibeCheckPlans.map((plan) => (
+                    <option key={plan.id} value={plan.id}>
+                      {plan.title} — {LAUNCH_CITIES.find((city) => city.id === plan.city_id)?.name ?? plan.city_id} · {plan.starts_at_label}
+                    </option>
+                  ))}
+                </select>
+
+                {vibeCheckPath === 'rating' ? (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold">Rate your experience out of 5</p>
+                    <div role="radiogroup" aria-label="Meetup rating" className="flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((rating) => (
+                        <button
+                          key={rating}
+                          type="button"
+                          role="radio"
+                          aria-checked={vibeCheckRating === rating}
+                          aria-label={`${rating} out of 5 stars`}
+                          onClick={() => setVibeCheckRating(rating)}
+                          className="rounded-full p-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2A721D]"
+                        >
+                          <Star className={`h-6 w-6 ${vibeCheckRating >= rating ? 'fill-[#F59E0B] text-[#A36A00]' : 'text-[#183A1D]/35'}`} />
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={isSubmittingVibeCheck || vibeCheckRating === 0}
+                      className="w-full rounded-full bg-[#2A721D] py-2.5 text-xs font-semibold text-white hover:bg-[#183A1D] disabled:opacity-60"
+                    >
+                      {isSubmittingVibeCheck ? 'Saving…' : 'Submit rating'}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <label htmlFor="vibe-check-details" className="block text-xs font-semibold">
+                      Tell us what happened
+                    </label>
+                    <textarea
+                      id="vibe-check-details"
+                      required
+                      minLength={1}
+                      maxLength={3000}
+                      rows={5}
+                      value={vibeCheckDetails}
+                      onChange={(event) => setVibeCheckDetails(event.target.value)}
+                      placeholder="Share the details that will help Lantern staff understand and follow up."
+                      className="w-full resize-y rounded-xl border border-[#183A1D]/20 bg-white px-3 py-2.5 text-xs focus:outline-none focus:border-[#2A721D]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isSubmittingVibeCheck || !vibeCheckDetails.trim()}
+                      className="w-full rounded-full bg-[#183A1D] py-2.5 text-xs font-semibold text-white hover:bg-[#2A721D] disabled:opacity-60"
+                    >
+                      {isSubmittingVibeCheck ? 'Sending…' : 'Send report to Lantern'}
+                    </button>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVibeCheckPath(null);
+                    setVibeCheckError('');
+                  }}
+                  disabled={isSubmittingVibeCheck}
+                  className="text-xs font-semibold text-[#183A1D]/70 underline disabled:opacity-60"
+                >
+                  Back
+                </button>
+              </form>
             )}
+            {vibeCheckMessage && !vibeCheckDone && <p role="status" className="rounded-xl bg-[#E8F0DB] p-2.5 text-xs text-[#2A721D]">{vibeCheckMessage}</p>}
+            {vibeCheckError && <p role="alert" className="rounded-xl bg-[#F9ECE8] p-2.5 text-xs text-[#853F32]">{vibeCheckError}</p>}
           </section>
 
           <section className="space-y-3">
@@ -1292,7 +1499,7 @@ export default function LanternApp() {
                 <h3 className="text-sm font-semibold text-[#183A1D]/80">Hosted plans ({hostedPlans.length})</h3>
                 <p className="text-[11px] text-[#183A1D]/60">Edits go back to staff for approval.</p>
               </div>
-              {user && isSupporter && (
+              {user && canHostPremiumPlans && (
                 <button onClick={() => openHostModalWithDefaults()} className="rounded-full bg-[#2A721D] px-3 py-2 text-[11px] font-semibold text-white hover:bg-[#183A1D]">
                   + New plan
                 </button>
@@ -1383,13 +1590,13 @@ export default function LanternApp() {
         <div className="fixed inset-0 z-50 bg-[#183A1D]/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div role="dialog" aria-modal="true" aria-labelledby="supporter-hosting-heading" className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-xl border border-[#183A1D]/15 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 id="supporter-hosting-heading" className="text-lg font-serif font-bold text-[#183A1D]">Hosting is a Supporter perk</h3>
+              <h3 id="supporter-hosting-heading" className="text-lg font-serif font-bold text-[#183A1D]">Micro-Meetups are a Supporter perk</h3>
               <button onClick={() => setIsSupporterPromptOpen(false)} aria-label="Close Supporter information" className="p-1.5 rounded-full hover:bg-[#E8F0DB]">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <p className="text-sm leading-relaxed text-[#183A1D]/75">
-              An active Supporter membership is needed to host. Once submitted, your plan will be reviewed by Lantern staff before it appears in the community.
+              An active Supporter membership or CRM staff/admin access is needed to host Micro-Meetups or paid events. Any signed-in member can submit a free Walk-In Buddy request. All submissions are reviewed by Lantern staff before appearing in the community.
             </p>
             <Link href="/supporter" className="inline-flex w-full items-center justify-center rounded-full bg-[#183A1D] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#2A721D]">
               Become a Supporter
@@ -1424,7 +1631,7 @@ export default function LanternApp() {
                 <label className="block font-semibold text-[#183A1D] mb-1.5">
                   What kind of plan is this?
                 </label>
-                {isSupporter ? <div className="grid grid-cols-2 gap-2">
+                {canHostPremiumPlans ? <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setPlanType('micro_meetup')}
@@ -1448,7 +1655,7 @@ export default function LanternApp() {
                     Walk-In Buddy
                   </button>
                 </div> : <p className="rounded-xl bg-[#F59E0B]/15 p-3 text-[#183A1D]/80">
-                  Free Walk-In Buddy requests are open to every Lantern member. Micro-Meetups and paid events require an active Supporter membership.
+                  Free Walk-In Buddy requests are open to every signed-in Lantern member. Micro-Meetups and paid events require Supporter or CRM staff/admin access.
                 </p>}
               </div>
 
@@ -1566,7 +1773,7 @@ export default function LanternApp() {
                 />
               </div>
 
-              {isSupporter && <div>
+              {canHostPremiumPlans && <div>
                 <label htmlFor="plan-ticket-price" className="block font-semibold text-[#183A1D] mb-1">
                   Ticket price in GBP (leave blank for a free event)
                 </label>
