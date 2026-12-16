@@ -60,7 +60,7 @@ export default function HomePage() {
       </section>
 
       <section className="last-call"><div><p className="eyebrow">Your next hello is nearby</p><h2>Let’s make this<br /><em>city feel smaller.</em></h2></div><Link href="/community" className="button-primary">Explore Lantern <ArrowRight size={17} /></Link><Sparkles className="call-sparkle" size={28} /></section>
-      <footer className="landing-footer"><Link href="/" className="landing-brand"><span className="brand-mark"><Flame size={18} fill="currentColor" /></span><span>lantern<span className="brand-period">.</span></span></Link><span>From new places to familiar faces and safe spaces.</span><Link href="/brand-guide.html">Brand guide</Link></footer>
+      <footer className="landing-footer"><Link href="/" className="landing-brand"><span className="brand-mark"><Flame size={18} fill="currentColor" /></span><span>lantern<span className="brand-period">.</span></span></Link><span>From new places to familiar faces and safe spaces.</span><Link href="/admin/crm">Staff</Link><Link href="/brand-guide.html">Brand Guide</Link></footer>
     </main>
     <Link href="/admin/crm" aria-label="Lantern staff CRM" title="Staff CRM" className="fixed bottom-4 left-4 z-50 grid size-11 place-items-center rounded-full border border-[#183A1D]/25 bg-[#FAF8EF] text-[#183A1D]/75 shadow-md transition hover:bg-white hover:text-[#183A1D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D69332]"><Settings size={18}/></Link>
   </>
