@@ -5,18 +5,21 @@ export const SUPPORTER_PRICES: Record<SupporterInterval, { amount: number; label
   year: { amount: 3999, label: '£39.99 / year' },
 };
 
-export async function stripeRequest<T>(path: string, body: URLSearchParams): Promise<T> {
+export async function stripeRequest<T>(path: string, body = new URLSearchParams(), method: 'GET' | 'POST' = 'POST', idempotencyKey?: string): Promise<T> {
   const secret = process.env.STRIPE_SECRET_KEY;
   if (!secret) throw new Error('Stripe is not configured.');
 
-  const response = await fetch(`https://api.stripe.com/v1/${path}`, {
-    method: 'POST',
+  const url = new URL(`https://api.stripe.com/v1/${path}`);
+  if (method === 'GET') url.search = body.toString();
+  const response = await fetch(url, {
+    method,
     headers: {
       Authorization: `Bearer ${secret}`,
       'Content-Type': 'application/x-www-form-urlencoded',
       'Stripe-Version': '2025-03-31.basil',
+      ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
     },
-    body,
+    ...(method === 'POST' ? { body } : {}),
     cache: 'no-store',
   });
   const result = await response.json() as T & { error?: { message?: string } };

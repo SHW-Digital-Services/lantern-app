@@ -24,12 +24,14 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 Supporter checkout uses Stripe Checkout for £4.99 monthly or £39.99 yearly billing. Before enabling it in an environment:
 
-1. Apply `supabase/migrations/202612160001_supporter_features.sql` to the Supabase project. The migration creates member status, private discovery preferences, and the supporter feedback group with row-level security.
+1. Apply the Supabase migrations in filename order: `202612160001_supporter_features.sql`, `202612160002_lantern_crm_and_moderation.sql`, and `202612160003_crm_billing.sql`.
 2. Set `SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and `APP_URL` in the server environment. Keep all of these server-only. `APP_URL` should be the canonical HTTPS site URL; use `http://localhost:3000` during local development.
 3. Configure a Stripe customer portal in the Stripe Dashboard.
-4. Add a Stripe webhook pointing to `/api/supporter/webhook` for `customer.subscription.created`, `customer.subscription.updated`, and `customer.subscription.deleted`.
+4. Add a Stripe webhook pointing to `/api/supporter/webhook` for `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `invoice.paid`, `invoice.payment_failed`, and `charge.refunded`.
 
 Only signed Stripe subscription events grant or remove supporter access. Checkout returning to the site does not grant membership by itself. The profile badge is shown on `/profile` only. The current Supabase project has no existing tables, so its existing community data tables still need their own schema setup before the community features can run against it.
+
+The staff CRM is available from the discreet cog at the bottom-left of the landing page. Configure `LANTERN_CRM_ADMIN_EMAILS` with the initial administrator email(s); administrators can then grant existing accounts CRM roles. All CRM roles can manage members, moderate plans, add Safe Space venues, and use billing tools. Billing uses Stripe-hosted Checkout and never collects card details in Lantern. Catalog one-time prices must be active GBP prices in Stripe; staff-entered payments are limited to £10,000 per payment.
 
 ## Learn More
 

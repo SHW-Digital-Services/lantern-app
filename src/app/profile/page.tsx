@@ -11,19 +11,20 @@ type Membership = { status: string; current_period_end: string };
 export default function ProfilePage() {
   const [user, setUser] = useState<User | null>(null);
   const [membership, setMembership] = useState<Membership | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isSupabaseConfigured);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!isSupabaseConfigured) { setLoading(false); return; }
+    if (!isSupabaseConfigured) return;
     let alive = true;
     void (async () => {
       const { data: { user: currentUser } } = await supabase.auth.getUser();
       if (!alive) return;
       setUser(currentUser);
+      const returnParams = new URLSearchParams(window.location.search);
       if (currentUser) {
-        const attempts = new URLSearchParams(window.location.search).get('billing') === 'success' ? 6 : 1;
+        const attempts = returnParams.get('billing') === 'success' ? 6 : 1;
         for (let attempt = 0; attempt < attempts; attempt += 1) {
           const { data } = await supabase.from('supporter_memberships').select('status,current_period_end').eq('user_id', currentUser.id).maybeSingle();
           if (!alive) return;
@@ -33,7 +34,9 @@ export default function ProfilePage() {
           await new Promise((resolve) => window.setTimeout(resolve, 2000));
         }
       }
-      if (window.location.search.includes('billing=success')) setMessage('Thanks for supporting Lantern. Your badge appears here once Stripe confirms your membership.');
+      if (returnParams.get('billing') === 'success') setMessage('Thanks for supporting Lantern. Your badge appears here once Stripe confirms your membership.');
+      else if (returnParams.get('billing') === 'cancelled' || returnParams.get('payment') === 'cancelled') setMessage('Checkout was cancelled. No payment was completed.');
+      else if (returnParams.get('payment') === 'success') setMessage('Thank you. Stripe is confirming your payment; the CRM will show it once the payment is verified.');
       setLoading(false);
     })();
     return () => { alive = false; };

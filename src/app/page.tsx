@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { ArrowDown, ArrowRight, Check, Compass, Flame, Heart, MapPin, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import { ArrowDown, ArrowRight, Check, Compass, Flame, Heart, MapPin, Settings, ShieldCheck, Sparkles, Users } from 'lucide-react';
 
 const cities = ['Manchester', 'London', 'Bristol', 'Southampton', 'Edinburgh', 'Dublin', 'Llangollen'];
 
@@ -60,6 +60,7 @@ export default function HomePage() {
 
       <section className="last-call"><div><p className="eyebrow">Your next hello is nearby</p><h2>Let’s make this<br /><em>city feel smaller.</em></h2></div><Link href="/community" className="button-primary">Explore Lantern <ArrowRight size={17} /></Link><Sparkles className="call-sparkle" size={28} /></section>
       <footer className="landing-footer"><Link href="/" className="landing-brand"><span className="brand-mark"><Flame size={18} fill="currentColor" /></span><span>lantern<span className="brand-period">.</span></span></Link><span>From new places to familiar faces and safe spaces.</span><Link href="/brand-guide.html">Brand guide</Link></footer>
+      <Link href="/admin/crm" aria-label="Lantern staff CRM" title="Staff CRM" className="fixed bottom-4 left-4 z-40 grid size-9 place-items-center rounded-full border border-[#183A1D]/15 bg-white/85 text-[#183A1D]/45 shadow-sm transition hover:text-[#183A1D] focus-visible:text-[#183A1D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D69332]"><Settings size={16}/></Link>
     </main>
   );
 }
